@@ -106,8 +106,8 @@ no warning page). Served from P1's Mac with `make share` (Tailscale Funnel), so 
 
 `make reset-demo DEVICE=d_xxx` on P1's Mac, `make share` can keep running. It backs up the DB to
 `backend/data/oroboros-<timestamp>.db.bak`, empties it, keeps only the demo phone (`d_xxx`, same token, so the app stays
-logged in) and seeds: the phone becomes **Ana** (a week of history), Mihai + Ioana (met Ana), Emulator bot, 3 farm
-phones, New phone. Find `d_xxx` on `/judge` (the phone's model name). Without `DEVICE` every real phone is logged out.
+logged in) and seeds: the phone becomes **Edy** (a week of history), Mihai + Ioana (met Edy), Emulator bot, 3 farm
+phones, New phone. Find `d_xxx` on `/judge` (the phone's model name; after the reset it shows as **Edy**). Without `DEVICE` every real phone is logged out.
 Expected on `/judge` and at the next claim: demo phone **allow** at €500 (a 20% spot-check can still ask for a game),
 **€1500 → game** · New phone → tutorial game · Emulator bot → tarpit · farm phones → people "suspicious", no allow.
 Undo: stop `make share`, copy the `.bak` back over `backend/data/oroboros.db`, start it again.

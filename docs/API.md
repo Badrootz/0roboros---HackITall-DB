@@ -111,7 +111,7 @@ All three answer `{"ok": true}` and are stored for the device. Location: one row
 
 - `parts` keys (in this order): `games`, `routine`, `people`, `device`, `consistency`, `env`. `value` is 0–1.
   The web has labels for the first four; `consistency` and `env` are new (shown by key until P2 adds labels).
-- `label` = the device `model` (seed: "Ana", "Mihai", "Ioana", "Emulator bot", "New phone").
+- `label` = the device `model` (seed: "Edy", "Mihai", "Ioana", "Emulator bot", "New phone").
 - each item of `sessions` (newest first): `{"session_id", "site", "action", "status", "shown_as", "created_at"}`
 - web page: `/judge` (add `?mock` for fake data while this endpoint doesn't exist; `/bank?mock` too)
 

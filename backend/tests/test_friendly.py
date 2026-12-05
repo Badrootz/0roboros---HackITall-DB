@@ -136,7 +136,7 @@ def test_seeded_humans_have_margin_above_allow():
 
     with Session(engine) as db:
         ids = seed(db)
-        for name in ("Ana", "Mihai", "Ioana"):
+        for name in ("Edy", "Mihai", "Ioana"):
             assert trust_for(db, db.get(Device, ids[name]))[0] >= 80, name
 
 

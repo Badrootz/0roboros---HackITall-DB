@@ -62,9 +62,11 @@ def test_q9_demo_cases_after_reset(tmp_path):
         ids = seed(db, demo_device="d_phone")
         dev = lambda name: db.get(Device, ids[name])  # noqa: E731
 
-        # demo phone = Ana: allow at EUR 500, a game at EUR 1500
+        # demo phone = Edy: allow at EUR 500, a game at EUR 1500
         phone = db.get(Device, "d_phone")
-        assert ids["Ana"] == "d_phone"
+        assert ids["Edy"] == "d_phone"
+        assert phone.model == "Edy"  # /judge label (was the phone model "A56")
+        assert phone.token_hash == hash_token("phone-token")  # still logged in
         assert decide(db, phone, _session("d_phone", 500))[0] == "allow"
         big, kind = decide(db, phone, _session("d_phone", 1500))
         assert big == "challenge" and kind

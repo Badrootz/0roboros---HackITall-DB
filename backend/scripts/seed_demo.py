@@ -1,7 +1,7 @@
 """Demo data: three humans with a week of life who met each other, a bot, a phone farm and a brand-new phone.
 
     cd backend && .venv/bin/python -m scripts.seed_demo                 # seeded devices only
-    cd backend && .venv/bin/python -m scripts.seed_demo --device d_xxx  # demo phone becomes "Ana"
+    cd backend && .venv/bin/python -m scripts.seed_demo --device d_xxx  # demo phone becomes "Edy"
     cd backend && .venv/bin/python -m scripts.seed_demo --reset [--device d_xxx]   # = make reset-demo
 
 Safe to re-run: seeded devices (ids `d_seed_*`) are wiped and recreated. Uses the same DB as the
@@ -42,7 +42,7 @@ from app.trust.engine import trust_for
 
 PREFIX = "d_seed_"
 HUMANS = [
-    ("ana", "Ana", 40),
+    ("edy", "Edy", 40),
     ("mihai", "Mihai", 25),
     ("ioana", "Ioana", 12),
 ]  # id, name, age in days
@@ -164,26 +164,27 @@ def seed(db: Session, demo_device: str | None = None) -> dict[str, str]:
     ids: dict[str, str] = {}
     rids: dict[str, list[str]] = {}
     for key, name, age in HUMANS:
-        if key == "ana" and demo_device:
+        if key == "edy" and demo_device:
             phone = db.get(Device, demo_device)
             if phone is None:
                 raise SystemExit(f"no device {demo_device} (register the phone first)")
             if now() - utc(phone.created_at) < timedelta(days=age):
                 phone.created_at = now() - timedelta(
                     days=age
-                )  # the demo phone "has been Ana's" for a while
-                db.add(phone)
+                )  # the demo phone "has been Edy's" for a while
+            phone.model = name  # /judge labels by model -> shows "Edy"; id + token unchanged (app stays logged in)
+            db.add(phone)
             ids[name] = demo_device
         else:
             ids[name] = make_device(db, PREFIX + key, name, timedelta(days=age)).id
         rids[name] = human_week(db, ids[name], rng)
 
-    meet(db, ids["Ana"], ids["Mihai"], rids["Ana"], rids["Mihai"], [0, 1, 2, 4, 5], rng)
-    meet(db, ids["Ana"], ids["Ioana"], rids["Ana"], rids["Ioana"], [1, 3, 6], rng)
+    meet(db, ids["Edy"], ids["Mihai"], rids["Edy"], rids["Mihai"], [0, 1, 2, 4, 5], rng)
+    meet(db, ids["Edy"], ids["Ioana"], rids["Edy"], rids["Ioana"], [1, 3, 6], rng)
     meet(db, ids["Mihai"], ids["Ioana"], rids["Mihai"], rids["Ioana"], [0, 2, 4], rng)
 
     # Emulator bot: fresh, mocked GPS that is "too regular", bot verdicts with env flags,
-    # and it claims to have seen Ana (one-sided — Ana's phone never saw it).
+    # and it claims to have seen Edy (one-sided — Edy's phone never saw it).
     bot = make_device(db, PREFIX + "bot", "Emulator bot", timedelta(hours=2)).id
     ids["Emulator bot"] = bot
     for i in range(2):
@@ -227,7 +228,7 @@ def seed(db: Session, demo_device: str | None = None) -> dict[str, str]:
         )
     )
     db.add(RotatingIdRow(device_id=bot, rotating_id="r_" + secrets.token_hex(6), valid_from=t))
-    db.add(BleContactRow(device_id=bot, peer_id=rids["Ana"][0], seen_at=t, rssi=-40))
+    db.add(BleContactRow(device_id=bot, peer_id=rids["Edy"][0], seen_at=t, rssi=-40))
 
     # Phone farm: 3 phones registered within one hour, playing decent games, that only ever "meet"
     # each other -> people part flagged "suspicious" (x0.3), so they never reach allow.
@@ -292,7 +293,7 @@ def reset(eng: Engine, db_path: Path, keep_device: str | None = None) -> Path:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--device", help="existing device id (the demo phone) that gets Ana's history")
+    p.add_argument("--device", help="existing device id (the demo phone) that gets Edy's history")
     p.add_argument("--reset", action="store_true", help="wipe the whole DB first (backup kept)")
     args = p.parse_args()
     init_db()
@@ -310,7 +311,7 @@ def main() -> None:
             print(f"{name:14s} {device_id:18s} {trust:5d}  {band(trust):9s} {decision}{extra}")
     print(
         "\nJudge: https://oroboros.taila0b243.ts.net/judge  (local: http://localhost:8000/judge)\n"
-        "Expected: Ana (demo phone with --device) allow at EUR 500 (20% spot-check -> game), "
+        "Expected: Edy (demo phone with --device) allow at EUR 500 (20% spot-check -> game), "
         "EUR 1500 -> challenge · New phone -> challenge (tutorial) · Emulator bot -> tarpit · "
         "Farm phones -> people 'suspicious', not allow"
     )

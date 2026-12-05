@@ -39,13 +39,13 @@ def test_demo_seed_covers_allow_challenge_tarpit():
             name: (trust_for(db, db.get(Device, i))[0], decide(db, db.get(Device, i))[0])
             for name, i in ids.items()
         }
-    for human in ("Ana", "Mihai", "Ioana"):
+    for human in ("Edy", "Mihai", "Ioana"):
         assert result[human][0] >= 75 and result[human][1] == "allow", result
     assert result["Emulator bot"][0] < 20 and result["Emulator bot"][1] == "tarpit"
     assert result["New phone"][1] == "challenge"  # never played: gets a chance, not a tarpit
 
 
-def test_seed_can_give_ana_to_an_existing_phone():
+def test_seed_can_give_edy_to_an_existing_phone():
     with Session(engine) as db:
         phone = _device(db, age=timedelta(0))
         db.commit()
