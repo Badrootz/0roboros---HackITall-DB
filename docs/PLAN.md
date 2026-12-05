@@ -28,7 +28,7 @@ split it with you (say which part you take, in the item's line). Never start som
 |---|---|---|---|
 | Q1 | any | fill `docs/BRIEF.md` (official task + judging criteria) | criteria are in the file — they decide what the pitch stresses |
 | Q2 | P1 | stable HTTPS URL everyone uses (named tunnel or deploy), in the team chat + `mobile/.env` (🔨 P1) | phone + laptops reach `/api/health` on it |
-| Q3 | P2 | `/bank` uses `POST /demo-bank/transfer` (not `shown_as` alone): balance moves only on `allowed`; demo-only panel "server side: blocked for review" on tarpit | bot via `/phone` → page says sent, balance unchanged, panel says blocked |
+| Q3 ✅ | P2 | `/bank` uses `POST /demo-bank/transfer` (not `shown_as` alone): balance moves only on `allowed`; demo-only panel "server side: blocked for review" on tarpit | bot via `/phone` → page says sent, balance unchanged, panel says blocked |
 | Q4 | P3 | tutorial screen after register: 3 games via `onboardingUrl`, progress from `api.onboarding` | new phone → 3 games → home |
 | Q5 | P3 | BLE test with a 2nd device (borrowed Android, or nRF Connect on an iPhone advertising our UUID) | contact shows on `/judge` → decide: keep BLE or switch to QR vouch |
 | Q6 | any | record 10+ real people (tilt-ball + sword, "Save recording") | recordings shared with P1 |
@@ -40,7 +40,7 @@ split it with you (say which part you take, in the item's line). Never start som
 |---|---|---|---|
 | Q9 | P1 | demo rehearsal data: `seed_demo.py --device <demo phone>` → demo phone trusted, fresh phone gets the tutorial, €1500 forces a game | all three cases shown on `/judge` |
 | Q10 | P3 🔨 | if BLE kept: native foreground service (app closed, notification "0roboros active"), IDs derived on the phone from a daily key, contacts stored + sent in batches · else: QR vouch between phones | contact recorded with the app closed |
-| Q11 | P2 | pitch deck v1 + demo script + jury Q&A (`red-team-captcha`, `docs/PRIOR-ART.md`) | deck in the repo / shared link |
+| Q11 | P2 | pitch deck v1 + demo script + jury Q&A (`red-team-captcha`, `docs/PRIOR-ART.md`) (🔨 P2) | deck in the repo / shared link |
 | Q12 | P1 | `consistency` trust part: compare new games with the 3 tutorial games (enrollment baseline) | part is no longer "neutral" on `/judge` |
 | Q13 | P2 | `/judge` for the projector: big trust number, "site saw success / really blocked" contrast | readable from the back of the room |
 | Q14 | any | red-team pass (`red-team-captcha` skill) → fix or list honest limits for the pitch | report table in `docs/` |
