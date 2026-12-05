@@ -45,7 +45,7 @@ split it with you (say which part you take, in the item's line). Never start som
 | Q13 | P2 | `/judge` for the projector: big trust number, "site saw success / really blocked" contrast | readable from the back of the room |
 | Q14 | any | red-team pass (`red-team-captcha` skill) → fix or list honest limits for the pitch | report table in `docs/` |
 | Q18 | P1 ✅ → P3 | **re-link after reinstall:** `POST /api/devices` takes optional `hardware_id` (sha256 of ANDROID_ID + app salt, hashed again on the server); known hash → same `device_id`, new token, old token 401, `"relinked": true`; one hardware_id = one device (anti-farm). P3 then sends it (`expo-application`) | reinstall the app → `/judge` shows the same device with its history (today a reinstall makes a new device and orphans the history) |
-| Q19 | P1 | `make reset-demo`: wipe `backend/data/oroboros.db`, run `seed_demo.py` (optionally `--device <demo phone>`) — part of Q9 | one command gives a clean `/judge` before the demo |
+| Q19 | P1 🔨 | `make reset-demo`: wipe `backend/data/oroboros.db`, run `seed_demo.py` (optionally `--device <demo phone>`) — part of Q9 | one command gives a clean `/judge` before the demo |
 
 ### Phase 3 — finish
 | id | owner | item |
