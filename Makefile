@@ -5,7 +5,7 @@ MODEL := frontend/public/models/hand_landmarker.task
 MODEL_URL := https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 DEPS := $(VENV)/.installed frontend/node_modules/.installed $(MODEL)
 
-.PHONY: setup dev backend frontend test demo share tunnel bot clean mobile android
+.PHONY: setup dev backend frontend test demo share tunnel bot clean mobile android reset-demo
 
 # First `make dev` installs everything automatically; later runs skip it.
 setup: $(DEPS)
@@ -37,6 +37,9 @@ frontend: frontend/node_modules/.installed
 test: $(DEPS)
 	cd backend && .venv/bin/pytest -q
 	cd frontend && npm run build
+
+reset-demo: $(VENV)/.installed   ## clean /judge: backup + wipe the DB, seed demo data. DEVICE=d_xxx keeps the demo phone (stays logged in) as "Ana"
+	cd backend && .venv/bin/python -m scripts.seed_demo --reset $(if $(DEVICE),--device $(DEVICE))
 
 demo: $(DEPS)     ## build frontend, serve everything from :8000 (one URL)
 	cd frontend && npm run build

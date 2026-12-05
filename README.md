@@ -84,6 +84,7 @@ Open http://localhost:5173. Python too old on Mac? `brew install python@3.12` �
 | `make test` | backend tests + web build |
 | `make demo` | build + serve everything on :8000 → `make tunnel PORT=8000` |
 | `make share` | P1's Mac only: build + serve on :8000 at the **shared URL** (Tailscale Funnel) |
+| `make reset-demo` | P1's Mac: clean `/judge` before the demo (backup + wipe + demo data); `DEVICE=d_xxx` keeps the demo phone |
 | `make bot` | naive API bot — should get `verdict: bot` |
 | `make mobile` / `make android` | Metro for the app / build + install on the phone |
 | `make clean` | delete installed deps |
@@ -100,6 +101,16 @@ no warning page). Served from P1's Mac with `make share` (Tailscale Funnel), so 
   `sudo tailscale up --hostname=oroboros --operator=$USER` → admin console: MagicDNS + HTTPS Certificates on →
   `tailscale funnel 8000` once to approve Funnel → from then on just `make share` (Ctrl-C stops the URL too).
 - Only one machine serves this URL. Another laptop running Funnel gets a *different* URL (its own tailnet).
+
+### Reset the demo data (before a rehearsal / the demo)
+
+`make reset-demo DEVICE=d_xxx` on P1's Mac, `make share` can keep running. It backs up the DB to
+`backend/data/oroboros-<timestamp>.db.bak`, empties it, keeps only the demo phone (`d_xxx`, same token, so the app stays
+logged in) and seeds: the phone becomes **Ana** (a week of history), Mihai + Ioana (met Ana), Emulator bot, 3 farm
+phones, New phone. Find `d_xxx` on `/judge` (the phone's model name). Without `DEVICE` every real phone is logged out.
+Expected on `/judge` and at the next claim: demo phone **allow** at €500 (a 20% spot-check can still ask for a game),
+**€1500 → game** · New phone → tutorial game · Emulator bot → tarpit · farm phones → people "suspicious", no allow.
+Undo: stop `make share`, copy the `.bak` back over `backend/data/oroboros.db`, start it again.
 
 ### Recording real players (to tune the scoring)
 

@@ -1,19 +1,26 @@
-"""Demo data: three humans with a week of life who met each other, a bot, and a brand-new phone.
+"""Demo data: three humans with a week of life who met each other, a bot, a phone farm and a brand-new phone.
 
     cd backend && .venv/bin/python -m scripts.seed_demo                 # seeded devices only
     cd backend && .venv/bin/python -m scripts.seed_demo --device d_xxx  # demo phone becomes "Ana"
+    cd backend && .venv/bin/python -m scripts.seed_demo --reset [--device d_xxx]   # = make reset-demo
 
 Safe to re-run: seeded devices (ids `d_seed_*`) are wiped and recreated. Uses the same DB as the
 backend (backend/data/oroboros.db, or OROBOROS_DB).
+--reset wipes EVERYTHING first (after a backup next to the DB); only the --device phone survives, with
+its id and token hash, so it stays logged in. Works while `make share` runs: tables are emptied in place
+(deleting the file would leave the running server writing into the deleted file).
 """
 
 import argparse
 import random
 import secrets
+import sqlite3
 import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
-from sqlmodel import Session, col, delete, select
+from sqlalchemy import Engine
+from sqlmodel import Session, SQLModel, col, delete, select
 
 from app.auth import hash_token, new_token
 from app.db import (
@@ -23,6 +30,8 @@ from app.db import (
     LocationDay,
     RotatingIdRow,
     VerifySession,
+    DB_PATH,
+    _add_missing_columns,
     engine,
     init_db,
     now,
@@ -220,16 +229,76 @@ def seed(db: Session, demo_device: str | None = None) -> dict[str, str]:
     db.add(RotatingIdRow(device_id=bot, rotating_id="r_" + secrets.token_hex(6), valid_from=t))
     db.add(BleContactRow(device_id=bot, peer_id=rids["Ana"][0], seen_at=t, rssi=-40))
 
+    # Phone farm: 3 phones registered within one hour, playing decent games, that only ever "meet"
+    # each other -> people part flagged "suspicious" (x0.3), so they never reach allow.
+    farm = [
+        make_device(db, f"{PREFIX}farm{n}", f"Farm phone {n}", timedelta(hours=3, minutes=10 * n)).id
+        for n in (1, 2, 3)
+    ]
+    farm_rids = {}
+    for n, fid in enumerate(farm):
+        ids[f"Farm phone {n + 1}"] = fid
+        farm_rids[fid] = "r_" + secrets.token_hex(6)
+        db.add(RotatingIdRow(device_id=fid, rotating_id=farm_rids[fid], valid_from=now() - timedelta(hours=2)))
+        for i in range(4):
+            db.add(
+                GameResult(
+                    device_id=fid,
+                    kind="tilt-ball" if i % 2 else "sword",
+                    human_score=round(rng.uniform(0.7, 0.8), 3),
+                    verdict="human",
+                    signals={"reaction_ms": 300, "reaction_cv": 0.25},
+                    created_at=now() - timedelta(minutes=150 - 30 * i),
+                )
+            )
+    for a in farm:
+        for b in farm:
+            if a != b:
+                t = now() - timedelta(minutes=rng.randint(20, 40))
+                db.add(BleContactRow(device_id=a, peer_id=farm_rids[b], seen_at=t, rssi=-45))
+
     ids["New phone"] = make_device(db, PREFIX + "new", "New phone", timedelta(0)).id
     db.commit()
     return ids
 
 
+def reset(eng: Engine, db_path: Path, keep_device: str | None = None) -> Path:
+    """Back up the DB, empty every table in place, put `keep_device` back (same id + token hash).
+    Returns the backup path. Caller seeds afterwards."""
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = db_path.with_name(f"{db_path.stem}-{stamp}.db.bak")
+    src, dst = sqlite3.connect(db_path), sqlite3.connect(backup)
+    with dst:
+        src.backup(dst)  # consistent copy even while the server writes
+    src.close()
+    dst.close()
+
+    kept = None
+    if keep_device:
+        with Session(eng) as db:
+            d = db.get(Device, keep_device)
+            if d is None:
+                raise SystemExit(f"no device {keep_device} in the DB (register the phone first)")
+            kept = d.model_dump()
+    SQLModel.metadata.drop_all(eng)
+    SQLModel.metadata.create_all(eng)
+    _add_missing_columns(eng)
+    if kept:
+        with Session(eng) as db:
+            db.add(Device(**kept))
+            db.commit()
+    return backup
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--device", help="existing device id (the demo phone) that gets Ana's history")
+    p.add_argument("--reset", action="store_true", help="wipe the whole DB first (backup kept)")
     args = p.parse_args()
     init_db()
+    if args.reset:
+        backup = reset(engine, DB_PATH, args.device)
+        print(f"backup: {backup}\nwiped {DB_PATH}" + (f", kept {args.device}" if args.device else ""))
     with Session(engine) as db:
         ids = seed(db, args.device)
         print(f"{'name':14s} {'device_id':18s} {'trust':>5s}  {'band':9s} decision at next claim")
@@ -239,6 +308,12 @@ def main() -> None:
             decision, kind = decide(db, d)
             extra = f" ({kind})" if kind else ""
             print(f"{name:14s} {device_id:18s} {trust:5d}  {band(trust):9s} {decision}{extra}")
+    print(
+        "\nJudge: https://oroboros.taila0b243.ts.net/judge  (local: http://localhost:8000/judge)\n"
+        "Expected: Ana (demo phone with --device) allow at EUR 500 (20% spot-check -> game), "
+        "EUR 1500 -> challenge · New phone -> challenge (tutorial) · Emulator bot -> tarpit · "
+        "Farm phones -> people 'suspicious', not allow"
+    )
 
 
 if __name__ == "__main__":
