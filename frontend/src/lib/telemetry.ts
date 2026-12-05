@@ -6,13 +6,43 @@ import type { TelemetryEvent } from './api'
  */
 export function createRecorder(start = performance.now()) {
   const events: TelemetryEvent[] = []
-  return {
+  const rec = {
     /** t defaults to "now"; pass it explicitly when you already have a frame timestamp. */
     record(type: string, data: TelemetryEvent['data'], t = performance.now() - start) {
       events.push({ t: Math.max(0, Math.round(t)), type, data })
     },
     events: () => events,
   }
+  current = rec
+  listenMotion()
+  return rec
+}
+
+/**
+ * Phone sensors during every game: the newest recorder gets `motion` events (~30 Hz) while it is
+ * the current one. A real phone is never perfectly still (sensor noise, hand tremor) even when it
+ * leans on something; an emulator sends constant values or none. Desktops send no events at all.
+ */
+let current: { record: (type: string, data: TelemetryEvent['data']) => void } | null = null
+let listening = false
+let lastMotion = 0
+const r3 = (v: number) => Math.round(v * 1000) / 1000
+
+function listenMotion() {
+  if (listening || typeof window === 'undefined' || !('DeviceMotionEvent' in window)) return
+  listening = true
+  window.addEventListener('devicemotion', (e) => {
+    const now = performance.now()
+    if (!current || now - lastMotion < 33) return
+    const a = e.accelerationIncludingGravity
+    if (!a || a.x == null || a.y == null || a.z == null) return
+    lastMotion = now
+    const r = e.rotationRate
+    const data: TelemetryEvent['data'] = { ax: r3(a.x), ay: r3(a.y), az: r3(a.z) }
+    if (r && r.alpha != null && r.beta != null && r.gamma != null)
+      Object.assign(data, { rx: r3(r.alpha), ry: r3(r.beta), rz: r3(r.gamma) }) // gyroscope, deg/s
+    current.record('motion', data)
+  })
 }
 
 /**
