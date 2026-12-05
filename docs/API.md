@@ -65,5 +65,9 @@ The app injects `window.OROBOROS = {"token": "<device_token>"}` with `injectedJa
 |---|---|
 | 🟡 `GET /api/judge/devices` | → `[{"device_id", "label", "trust": 0-100, "decision", "parts": {"games": {"value": 0.8, "reason": "…"}, …}, "sessions": [...]}]` |
 
+- `parts` keys the web knows labels for: `games`, `routine`, `people`, `device` (others are shown by key). `value` is 0–1.
+- each item of `sessions` (newest first): `{"session_id", "site", "action", "status", "shown_as", "created_at"}`
+- web page: `/judge` (add `?mock` for fake data while this endpoint doesn't exist; `/bank?mock` too)
+
 ## Trust decision bands
 `≥ 75 allow` · `40–75 challenge` · `20–40 step_up` · `< 20` or last verdict `bot` → `tarpit`

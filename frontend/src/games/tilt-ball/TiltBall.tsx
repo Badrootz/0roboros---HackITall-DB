@@ -37,7 +37,16 @@ const HINT: Record<Player, string> = {
   sneaky: 'A sneaky bot is playing (adds a 250 ms delay + random jitter to look human).',
 }
 
-export default function TiltBall({ player, onExit }: { player: Player; onExit: () => void }) {
+type Props = {
+  player: Player
+  onExit?: () => void
+  /** /play inside the app: verify against this session and DON'T show the verdict (tarpit rule). */
+  session?: string
+  onVerdict?: (v: Verdict) => void
+  onError?: (message: string) => void
+}
+
+export default function TiltBall({ player, onExit, session, onVerdict, onError }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLCanvasElement>(null)
@@ -46,6 +55,11 @@ export default function TiltBall({ player, onExit }: { player: Player; onExit: (
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [run, setRun] = useState(0)
+  // latest callbacks without restarting the game when the parent re-renders
+  const cb = useRef({ onVerdict, onError })
+  useEffect(() => {
+    cb.current = { onVerdict, onError }
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -227,7 +241,7 @@ export default function TiltBall({ player, onExit }: { player: Player; onExit: (
 
     // ---- game loop ---------------------------------------------------------
     setup()
-      .then(() => (cancelled ? null : api.newChallenge('tilt-ball')))
+      .then(() => (cancelled ? null : api.newChallenge('tilt-ball', session)))
       .then((challenge) => {
         if (cancelled || !challenge) return
         const { gusts, durationMs } = gustSchedule(challenge.seed)
@@ -280,24 +294,31 @@ export default function TiltBall({ player, onExit }: { player: Player; onExit: (
           tracker?.stop()
           setPhase('scoring')
           api
-            .verify(challenge.id, rec.events())
+            .verify(challenge.id, rec.events(), session)
             .then((v) => {
               if (cancelled) return
-              setVerdict(v)
+              if (!session) setVerdict(v)
               setPhase('done')
+              cb.current.onVerdict?.(v)
             })
-            .catch((e) => !cancelled && (setError(String(e)), setPhase('error')))
+            .catch((e) => !cancelled && fail(String(e)))
         }
         raf = requestAnimationFrame(frame)
       })
-      .catch((e) => !cancelled && (setError(String(e?.message ?? e)), setPhase('error')))
+      .catch((e) => !cancelled && fail(String(e?.message ?? e)))
+
+    function fail(message: string) {
+      setError(message)
+      setPhase('error')
+      cb.current.onError?.(message)
+    }
 
     return () => {
       cancelled = true
       cancelAnimationFrame(raf)
       cleanups.forEach((f) => f())
     }
-  }, [player, run])
+  }, [player, run, session])
 
   function again() {
     setVerdict(null)
@@ -337,7 +358,7 @@ export default function TiltBall({ player, onExit }: { player: Player; onExit: (
 
       {verdict && <Result verdict={verdict} />}
 
-      {(phase === 'done' || phase === 'error') && (
+      {!session && (phase === 'done' || phase === 'error') && (
         <div className="flex gap-3">
           <button
             onClick={again}

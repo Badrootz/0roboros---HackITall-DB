@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react'
+import TiltBall, { type Player } from '../games/tilt-ball/TiltBall'
+import { api } from '../lib/api'
+import { preloadHandModel } from '../lib/hand'
+import { hasTouch, isSecure, requestMotionPermission } from '../lib/telemetry'
+
+// Product decision: the camera is the ONLY way in (a fallback would be the attacker's way in).
+// `?dev` in the URL shows the old mouse / phone-tilt modes for testing.
+const DEV = new URLSearchParams(location.search).has('dev')
+
+export default function Home() {
+  const [player, setPlayer] = useState<Player | null>(null)
+  const [backend, setBackend] = useState('checking…')
+
+  useEffect(() => {
+    preloadHandModel().catch(() => {}) // warm up hand tracking while the user reads the page
+    api
+      .health()
+      .then((h) => setBackend(h.status))
+      .catch(() => setBackend('unreachable'))
+  }, [])
+
+  // Must run inside the tap handler: iOS only shows the sensor prompt after a user gesture.
+  async function playTilt() {
+    setPlayer(hasTouch() && isSecure() && (await requestMotionPermission()) ? 'tilt' : 'pointer')
+  }
+
+  const secondary = 'rounded-full bg-black/5 px-5 py-3 font-medium active:scale-95 dark:bg-white/10'
+
+  return (
+    <main className="flex min-h-full flex-col items-center justify-center gap-8 p-6">
+      {player ? (
+        <TiltBall key={player} player={player} onExit={() => setPlayer(null)} />
+      ) : (
+        <>
+          <header className="text-center">
+            <h1 className="text-4xl font-semibold tracking-tight">0roboros</h1>
+            <p className="mt-2 text-sm opacity-60">
+              We don't check if you got it right — we check how you got it wrong.
+            </p>
+          </header>
+
+          <div className="flex w-full max-w-xs flex-col gap-3">
+            <button
+              onClick={() => setPlayer('hand')}
+              className="rounded-full bg-black px-5 py-3 font-medium text-white active:scale-95 dark:bg-white dark:text-black"
+            >
+              Prove you're human ✋
+            </button>
+            <button onClick={() => setPlayer('bot')} className={secondary}>
+              Watch a bot try
+            </button>
+            <button onClick={() => setPlayer('sneaky')} className={secondary}>
+              Watch a sneaky bot try
+            </button>
+            {DEV && (
+              <div className="mt-2 flex gap-2 text-sm">
+                <button onClick={() => setPlayer('pointer')} className={`${secondary} flex-1`}>
+                  dev: mouse
+                </button>
+                <button onClick={playTilt} className={`${secondary} flex-1`}>
+                  dev: phone tilt
+                </button>
+              </div>
+            )}
+          </div>
+
+          <nav className="flex gap-4 text-sm opacity-60">
+            <a href="/bank" className="underline">
+              Lumen Bank demo
+            </a>
+            <a href="/judge" className="underline">
+              Judge dashboard
+            </a>
+          </nav>
+
+          <p className="font-mono text-xs opacity-40">
+            backend {backend} · {isSecure() ? 'https' : 'http (camera needs https or localhost)'}
+          </p>
+        </>
+      )}
+    </main>
+  )
+}
