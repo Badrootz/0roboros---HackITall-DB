@@ -84,9 +84,23 @@ Open http://localhost:5173. Python too old on Mac? `brew install python@3.12` �
 |---|---|
 | `make test` | backend tests + web build |
 | `make demo` | build + serve everything on :8000 → `make tunnel PORT=8000` |
+| `make share` | P1's Mac only: build + serve on :8000 at the **shared URL** (Tailscale Funnel) |
 | `make bot` | naive API bot — should get `verdict: bot` |
 | `make mobile` / `make android` | Metro for the app / build + install on the phone |
 | `make clean` | delete installed deps |
+
+### Shared URL
+
+**https://oroboros.taila0b243.ts.net** — one fixed HTTPS URL for everyone: laptops, the Android phone, the app's WebView (camera works,
+no warning page). Served from P1's Mac with `make share` (Tailscale Funnel), so it's up only while that runs.
+
+- **Use it:** nothing to install. App: `EXPO_PUBLIC_API_URL=https://oroboros.taila0b243.ts.net` in `mobile/.env`, then restart Metro.
+  Pages: `https://oroboros.taila0b243.ts.net/bank`, `/play`, `/judge`, `/phone`. Health: `https://oroboros.taila0b243.ts.net/api/health`.
+- **Down?** Ask P1 (Mac asleep, or `make share` not running). Your own work still runs locally with `make dev`.
+- **Serve it (P1's Mac, once):** `brew install --formula tailscale` → `sudo brew services start tailscale` →
+  `sudo tailscale up --hostname=oroboros --operator=$USER` → admin console: MagicDNS + HTTPS Certificates on →
+  `tailscale funnel 8000` once to approve Funnel → from then on just `make share` (Ctrl-C stops the URL too).
+- Only one machine serves this URL. Another laptop running Funnel gets a *different* URL (its own tailnet).
 
 ### Recording real players (to tune the scoring)
 

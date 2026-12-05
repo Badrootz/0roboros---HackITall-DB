@@ -4,6 +4,7 @@ Short log, newest on top. Anything here can be reversed — just add a new line 
 
 | date | decision | why |
 |---|---|---|
+| 12-05 | Shared URL `https://oroboros.taila0b243.ts.net` via **Tailscale Funnel** from P1's Mac (`make share`); no deploy, SQLite stays local | fixed HTTPS URL, free, no interstitial (ngrok has one), no domain needed (Cloudflare named tunnel); deploy would lose SQLite on restart. Cost: Mac must be on — fine for the hackathon; production = real host + real DB (say so in the pitch) |
 | 12-05 | Sword game: 6 swords alternate sides, 2 seeded feints (wind throws the sword mid-fall); score = reaction + turning after feint + variability + residual-jitter smoothness | every sword forces a move; feints expose reaction to surprise; residual jitter catches "add noise" bots (sim: human 20/20, both bots 20/20 caught). Thresholds untested on real people |
 | 12-05 | Commit messages follow the template in `CLAUDE.md` (area: what · how to try · For P1/P2/P3 · still missing) | teammates learn changes from `git log`, without asking |
 | 12-05 | Pitch framing: the **app** is the product (generic anti-bot/anti-AI human signal); Lumen Bank is only one example site | verification isn't bank-specific; bank fits the jury |

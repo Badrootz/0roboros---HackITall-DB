@@ -5,7 +5,7 @@ MODEL := frontend/public/models/hand_landmarker.task
 MODEL_URL := https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 DEPS := $(VENV)/.installed frontend/node_modules/.installed $(MODEL)
 
-.PHONY: setup dev backend frontend test demo tunnel bot clean mobile android
+.PHONY: setup dev backend frontend test demo share tunnel bot clean mobile android
 
 # First `make dev` installs everything automatically; later runs skip it.
 setup: $(DEPS)
@@ -41,6 +41,16 @@ test: $(DEPS)
 demo: $(DEPS)     ## build frontend, serve everything from :8000 (one URL)
 	cd frontend && npm run build
 	cd backend && .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+share: $(DEPS)    ## stable public HTTPS URL (Tailscale Funnel) -> build web + backend :8000. Ctrl-C stops both
+	@command -v tailscale >/dev/null || { echo "!! Tailscale CLI missing - see README, Setup -> Shared URL"; exit 1; }
+	@test -s $(MODEL) && test -d frontend/public/mediapipe/wasm || { echo "!! hand model or mediapipe wasm missing (must be served locally): cd frontend && npm install, then make setup"; exit 1; }
+	cd frontend && npm run build
+	tailscale funnel --bg 8000 >/dev/null
+	@echo; echo "  Shared URL:  https://$$(tailscale status --json | $(PY) -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"; echo
+	@# caffeinate: no idle/system sleep while serving (closing the lid still sleeps unless on power + external display)
+	@trap 'tailscale funnel --https=443 off >/dev/null 2>&1; echo "funnel off"' INT TERM EXIT; \
+	cd backend && caffeinate -is .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 tunnel:           ## public HTTPS URL for phones (sensors + mic need HTTPS). PORT=8000 for demo mode
 	cloudflared tunnel --url http://localhost:$(or $(PORT),5173)
