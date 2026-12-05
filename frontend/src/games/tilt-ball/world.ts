@@ -6,7 +6,7 @@ export const FRICTION = 2.5
 export const GUST_ACCEL = 2.0 // < ACCEL so a gust can always be countered
 export const TARGET_R = 0.22
 export const BALL_R = 0.06
-export const GUST_COUNT = 5
+export const GUST_COUNT = 7 // was 5: more chances to see a reaction (game ~21 s instead of ~16 s)
 // "Magnet" control (camera / mouse): the hand is a cursor that pulls the ball like a spring.
 // Strong enough to feel direct, too weak to hold the ball against a gust on its own —
 // the player has to move the cursor against the wind.

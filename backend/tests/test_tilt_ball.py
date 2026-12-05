@@ -6,9 +6,12 @@ from tests.sim_tilt_ball import challenge, simulate
 def test_schedule_matches_js():
     # values produced by gustSchedule(0) in frontend/src/games/tilt-ball/world.ts
     gusts, duration = gust_schedule(0)
-    assert [g["t"] for g in gusts] == [4119, 6094, 8632, 11129, 14013]
+    assert [g["t"] for g in gusts] == [4119, 6094, 8632, 11129, 14013, 16604, 19087]
     assert abs(gusts[1]["angle"] - 2.936307310676979) < 1e-12
-    assert duration == 16129
+    assert duration == 21059
+    # the old 5-gust game (recordings before 2026-12-06) is the same schedule, cut after gust 5
+    old, old_duration = gust_schedule(0, 5)
+    assert old == gusts[:5] and old_duration == 16129
 
 
 def verdicts(player):

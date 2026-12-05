@@ -19,8 +19,9 @@ SCORERS: dict[str, Scorer] = {
 }
 
 
-def score(challenge: Challenge, telemetry: list[TelemetryEvent]) -> Verdict:
-    signals = SCORERS.get(challenge.kind, baseline)(challenge, telemetry)
+def score(challenge: Challenge, telemetry: list[TelemetryEvent], **opts) -> Verdict:
+    """`opts` go to the scorer (offline tools only, e.g. gust_count for old tilt-ball recordings)."""
+    signals = SCORERS.get(challenge.kind, baseline)(challenge, telemetry, **opts)
     s = max(0.0, min(1.0, signals.pop("human_score", 0.5)))
     verdict = "human" if s >= 0.7 else "bot" if s <= 0.3 else "unsure"
     return Verdict(challenge_id=challenge.id, human_score=s, verdict=verdict, signals=signals)

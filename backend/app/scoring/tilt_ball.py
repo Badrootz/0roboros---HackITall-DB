@@ -19,9 +19,9 @@ import numpy as np
 
 from ..models import Challenge, TelemetryEvent
 
-GUST_COUNT = 5
+GUST_COUNT = 7  # was 5 (recordings before 2026-12-06 have 5 — see gust_count_for_recording)
 TARGET_R = 0.22
-REACT_THRESHOLD = 0.15  # how much "push back" against the gust counts as a reaction
+REACT_THRESHOLD = 0.10  # how much "push back" against the gust counts as a reaction (was 0.15)
 REACT_WINDOW_MS = 1200
 
 M32 = 0xFFFFFFFF
@@ -41,16 +41,23 @@ def mulberry32(seed: int):
     return rnd
 
 
-def gust_schedule(seed: int) -> tuple[list[dict], int]:
+def gust_schedule(seed: int, count: int = GUST_COUNT) -> tuple[list[dict], int]:
     r = mulberry32(seed)
     gusts, t = [], 2000
-    for _ in range(GUST_COUNT):
+    for _ in range(count):
         t += 1800 + math.floor(r() * 1200)
         angle = r() * math.pi * 2
         dur = 400 + math.floor(r() * 300)
         gusts.append({"t": t, "angle": angle, "dur": dur})
     last = gusts[-1]
     return gusts, last["t"] + last["dur"] + 1500
+
+
+def gust_count_for_recording(seed: int, telemetry: list[TelemetryEvent]) -> int:
+    """Offline tools only (tests, rescore): old recordings were played with 5 gusts. Pick the
+    count whose game length matches the recording. The live server always uses GUST_COUNT."""
+    last = max((e.t for e in telemetry if e.type == "frame"), default=0)
+    return min((5, GUST_COUNT), key=lambda n: abs(gust_schedule(seed, n)[1] - last))
 
 
 def ramp(x: float, lo: float, hi: float) -> float:
@@ -139,8 +146,10 @@ def motion_smoothness(t, ux, uy) -> float | None:
     return float(np.mean(acs)) if acs else None
 
 
-def score_tilt_ball(challenge: Challenge, telemetry: list[TelemetryEvent]) -> dict[str, float]:
-    gusts, _ = gust_schedule(challenge.seed)
+def score_tilt_ball(
+    challenge: Challenge, telemetry: list[TelemetryEvent], gust_count: int = GUST_COUNT
+) -> dict[str, float]:
+    gusts, _ = gust_schedule(challenge.seed, gust_count)
     frames = [e for e in telemetry if e.type == "frame"]
     if len(frames) < 100:
         return {"human_score": 0.0, "frames": float(len(frames))}
