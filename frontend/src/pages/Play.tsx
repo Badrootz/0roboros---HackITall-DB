@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import RuneGame from '../games/rune/Rune'
 import Sword from '../games/sword/Sword'
 import TiltBall from '../games/tilt-ball/TiltBall'
 import { preloadHandModel } from '../lib/hand'
@@ -13,12 +14,14 @@ import { preloadHandModel } from '../lib/hand'
 const params = new URLSearchParams(location.search)
 const session = params.get('session') ?? ''
 const onboarding = params.get('onboarding') === '1'
-const kind = params.get('kind') === 'sword' ? 'sword' : 'tilt-ball'
+const KINDS = ['tilt-ball', 'sword', 'rune'] as const
+const kind = KINDS.find((k) => k === params.get('kind')) ?? 'tilt-ball'
 
 const HOW_TO = {
   'tilt-ball':
     'Raise one hand in front of the camera and keep the ball in the ring for 15 seconds.',
   sword: 'Raise one hand and move it left and right to catch 6 falling swords (about 15 seconds).',
+  rune: 'Raise your index finger and trace the glowing rune in the air (a few seconds).',
 }
 
 type Msg = { type: 'done'; session_id?: string } | { type: 'error'; message: string }
@@ -79,7 +82,13 @@ export default function Play() {
       )}
 
       {step === 'playing' &&
-        (kind === 'sword' ? <Sword {...game} {...mode} /> : <TiltBall {...game} {...mode} />)}
+        (kind === 'rune' ? (
+          <RuneGame {...game} {...mode} />
+        ) : kind === 'sword' ? (
+          <Sword {...game} {...mode} />
+        ) : (
+          <TiltBall {...game} {...mode} />
+        ))}
 
       {step === 'done' && (
         <div className="text-center">

@@ -471,6 +471,10 @@ const LABELS: Record<string, [string, (v: number) => string]> = {
   env_flags: ['Suspicious environment', (v) => `${v} flag${v === 1 ? '' : 's'}`],
   gusts_noticed: ['Gusts noticed', (v) => `${v} / 5`],
   on_target: ['Time on target', (v) => `${Math.round(v * 100)}%`],
+  curve_slowdown: ['Slows down in curves', (v) => `${v.toFixed(2)} (person ≈ −0.33)`],
+  law_fit: ['Fits the curve law', (v) => v.toFixed(2)],
+  speed_cv: ['Speed variation', (v) => `${Math.round(v * 100)}%`],
+  traced: ['Rune traced', (v) => `${Math.round(v * 100)}%`],
 }
 
 const VERDICT = {

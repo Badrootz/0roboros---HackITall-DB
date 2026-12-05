@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import RuneGame from '../games/rune/Rune'
 import Sword from '../games/sword/Sword'
 import TiltBall, { type Player } from '../games/tilt-ball/TiltBall'
 import { api } from '../lib/api'
@@ -9,10 +10,11 @@ import { hasTouch, isSecure, requestMotionPermission } from '../lib/telemetry'
 // `?dev` in the URL shows the old mouse / phone-tilt modes for testing.
 const DEV = new URLSearchParams(location.search).has('dev')
 
-type Game = 'tilt-ball' | 'sword'
+type Game = 'tilt-ball' | 'sword' | 'rune'
 const GAMES: [Game, string][] = [
   ['tilt-ball', 'Ball in the wind'],
   ['sword', 'Catch the sword'],
+  ['rune', 'Draw the rune'],
 ]
 
 export default function Home() {
@@ -38,7 +40,13 @@ export default function Home() {
   return (
     <main className="flex min-h-full flex-col items-center justify-center gap-8 p-6">
       {player ? (
-        game === 'sword' ? (
+        game === 'rune' ? (
+          <RuneGame
+            key={player}
+            player={player === 'tilt' ? 'pointer' : player}
+            onExit={() => setPlayer(null)}
+          />
+        ) : game === 'sword' ? (
           <Sword
             key={player}
             player={player === 'tilt' ? 'pointer' : player}
