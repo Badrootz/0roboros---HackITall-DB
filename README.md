@@ -126,7 +126,7 @@ Only hand-point coordinates and game frames are saved — never video. The butto
 
 | page | what | try it |
 |---|---|---|
-| `/` | game demo — pick *Ball in the wind* or *Catch the sword*, play or watch bots | http://localhost:5173 |
+| `/` | game demo — pick *Ring in the wind* or *Catch the sword*, play or watch bots | http://localhost:5173 |
 | `/bank` | **Lumen Bank** (fictional) — transfer → QR → waits for the phone → result | http://localhost:5173/bank?mock |
 | `/play?session=…&kind=…` | what the Android app opens in its WebView (game, no verdict shown) | http://localhost:5173/play?session=test&kind=sword |
 | `/judge` | judge dashboard: hidden trust per device, tarpitted sessions | http://localhost:5173/judge?mock |
@@ -137,9 +137,9 @@ two buttons under the QR pretend a human phone or a bot scanned it — the bot i
 `/judge?mock` in another tab shows the truth.
 
 On `/`:
-- **Prove you're human ✋** → allow the camera, raise one hand. A blue ring follows your hand and is tied to the ball by a string (it only pulls when taut); wind pushes the ball away, you pull it back. Video never leaves the browser.
+- **Prove you're human ✋** → allow the camera, raise one hand. A blue ring follows your hand and is tied to the ball by a string (it only pulls when taut); wind pushes the ball away and every other gust the ring jumps somewhere else, you pull the ball back in. Video never leaves the browser.
 - **Bots:** *Watch a bot try* → `Bot`. *Sneaky bot* (fake 250 ms delay + jitter) → `Bot`.
-- Score = reaction delay to gusts, how uneven it is, hand-like vs. jittery motion, corrections, exploring at the start, environment checks.
+- Score = reaction delay to gusts / ring jumps, how uneven it is, hand-like vs. jittery motion, corrections, exploring at the start, environment checks.
 - `?dev` in the URL shows the old mouse / phone-tilt modes.
 
 ---

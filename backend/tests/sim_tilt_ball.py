@@ -8,9 +8,10 @@ import math
 import random
 
 from app.models import Challenge, TelemetryEvent
-from app.scoring.tilt_ball import gust_schedule
+import app.scoring.tilt_ball as tb
+from app.scoring.tilt_ball import gust_schedule, target_spots, wind_dirs
 
-ACCEL, FRICTION, GUST_ACCEL, BALL_R = 2.2, 2.5, 2.0, 0.06
+ACCEL, FRICTION, BALL_R = 2.2, 2.5, 0.06
 ROPE_LEN, ROPE_K = 0.3, 3  # = world.ts ropeForce
 KP, KD = 3.0, 1.0
 
@@ -20,10 +21,11 @@ def clamp(v):
 
 
 def perfect_bot(rng):
-    return lambda hist, t: (
-        clamp(-KP * hist[-1][1] - KD * hist[-1][3]),
-        clamp(-KP * hist[-1][2] - KD * hist[-1][4]),
-    )
+    def ctrl(hist, t):
+        _, x, y, vx, vy, tx, ty = hist[-1]
+        return clamp(tx - KP * (x - tx) - KD * vx), clamp(ty - KP * (y - ty) - KD * vy)
+
+    return ctrl
 
 
 def delayed(hist, t, delay):
@@ -35,9 +37,9 @@ def delayed(hist, t, delay):
 
 def sneaky_bot(rng, delay=250, noise=0.06, kp=1.5, kd=0.6):
     def ctrl(hist, t):
-        _, x, y, vx, vy = delayed(hist, t, delay)
-        return clamp(-KP * x - KD * vx + rng.gauss(0, noise)), clamp(
-            -KP * y - KD * vy + rng.gauss(0, noise)
+        _, x, y, vx, vy, tx, ty = delayed(hist, t, delay)  # sees ball AND ring late
+        return clamp(tx - KP * (x - tx) - KD * vx + rng.gauss(0, noise)), clamp(
+            ty - KP * (y - ty) - KD * vy + rng.gauss(0, noise)
         )
 
     return ctrl
@@ -56,9 +58,10 @@ def human_model(rng, explores=True):
             st["delay"] = min(450, max(160, rng.gauss(270, 80)))
             st["gain"] = rng.uniform(0.7, 1.4)
             st["next"] = t + rng.uniform(250, 600)
-        _, x, y, vx, vy = delayed(hist, t, st["delay"])
+        _, x, y, vx, vy, rx, ry = delayed(hist, t, st["delay"])
         k = st["gain"]
-        tx, ty = clamp(-2.5 * k * x - 0.6 * k * vx), clamp(-2.5 * k * y - 0.6 * k * vy)
+        tx = clamp(rx - 2.5 * k * (x - rx) - 0.6 * k * vx)
+        ty = clamp(ry - 2.5 * k * (y - ry) - 0.6 * k * vy)
         if t < poke_until:
             w = poke_a * math.sin(2 * math.pi * poke_f * t / 1000)
             tx, ty = clamp(tx + w * math.cos(poke_ang)), clamp(ty + w * math.sin(poke_ang))
@@ -92,13 +95,19 @@ def simulate(
     magnet=False: controller output is the tilt itself (phone)."""
     rng = random.Random(rng_seed)
     gusts, duration = gust_schedule(seed)
+    spots = target_spots(gusts)  # the ring jumps on every JUMP_EVERY-th event (= world.ts targetAt)
+    dirs = wind_dirs(gusts)
     ctrl = PLAYERS[player](rng)
     x = y = vx = vy = 0.0
-    t, hist, events = 0.0, [(0.0, 0.0, 0.0, 0.0, 0.0)], []
+    tgt = (0.0, 0.0)
+    t, hist, events = 0.0, [(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)], []
     while t < duration:
         dt_ms = rng.gauss(16.7, 1.5)
         t += dt_ms
         dt = min(dt_ms / 1000, 0.05)
+        for g, p in zip(gusts, spots):
+            if t >= g["t"]:
+                tgt = p
         ux, uy = ctrl(hist, t)
         fx, fy = ux, uy
         if magnet:  # rope: pulls only while taut (ball farther than ROPE_LEN from the cursor)
@@ -110,9 +119,10 @@ def simulate(
             if m > 1:
                 fx, fy = fx / m, fy / m
         gx = gy = 0.0
-        for g in gusts:
+        for i, (g, (dx, dy)) in enumerate(zip(gusts, dirs)):  # = windAt in world.ts
             if g["t"] <= t < g["t"] + g["dur"]:
-                gx, gy = math.cos(g["angle"]) * GUST_ACCEL, math.sin(g["angle"]) * GUST_ACCEL
+                k = tb.JUMP_WIND if tb.is_jump(i) else tb.GUST_ACCEL
+                gx, gy = dx * k, dy * k
         vx += (fx * ACCEL + gx - FRICTION * vx) * dt
         vy += (fy * ACCEL + gy - FRICTION * vy) * dt
         x += vx * dt
@@ -124,12 +134,15 @@ def simulate(
             vn = vx * nx + vy * ny
             if vn > 0:
                 vx, vy = vx - 1.4 * vn * nx, vy - 1.4 * vn * ny
-        hist.append((t, x, y, vx, vy))
+        hist.append((t, x, y, vx, vy, tgt[0], tgt[1]))
         events.append(
             TelemetryEvent(
                 t=round(t),
                 type="frame",
-                data={"bx": round(x, 3), "by": round(y, 3), "ux": round(ux, 3), "uy": round(uy, 3)},
+                data={
+                    "bx": round(x, 3), "by": round(y, 3), "ux": round(ux, 3), "uy": round(uy, 3),
+                    "tx": round(tgt[0], 3), "ty": round(tgt[1], 3),
+                },
             )
         )
     return events

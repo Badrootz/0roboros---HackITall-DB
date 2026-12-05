@@ -29,6 +29,7 @@ Short log, newest on top. Anything here can be reversed — just add a new line 
 | 12-05 | Bluetooth timeboxed to 20:00, else QR vouch | one Android phone, iOS BLE advertising too limited |
 | 12-05 | Demo bank is fictional ("Lumen Bank") | no real bank branding |
 | 12-05 | Magnet control (hand/mouse = cursor pulling the ball), phone tilt unchanged | joystick-style hand control was chaotic & unintuitive in first tests |
+| 12-06 | Tilt-ball = wind + jumping ring: 7 real gusts, the ring jumps on gusts 2, 4, 6 (that gust blows from the new spot toward the old one); response = pulling against the wind. Smoothness ramp 0.25–0.55 (was 0.15–0.45) | pure wind let gentle players barely react → "unsure" (p01); a jump forces a real hand move. Pure jumps had no wind on stage. Sim, 60 seeds: humans 120/120 human, sneaky bot 55/60 bot (rest unsure, never human); real hands smoothness 0.79–0.93, sneaky 0.2–0.35 |
 | 12-06 | Magnet → rope control (pulls only when the string is taut, length 0.3), 7 gusts, reaction threshold 0.10 | a hand held still kept the ball on target with the magnet, so players stopped reacting and scored "unsure"; sim: still hand on target 0.80 → 0.41, players 0.93 |
 | 12-05 | Camera hand control is the only input; mouse/tilt only behind `?dev` | a fallback = the attacker's way in; camera exists on laptops and phones |
 | 12-05 | Hand tracking runs on device, only landmarks sent | privacy (bank, GDPR) |

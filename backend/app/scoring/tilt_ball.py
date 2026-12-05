@@ -19,10 +19,24 @@ import numpy as np
 
 from ..models import Challenge, TelemetryEvent
 
-GUST_COUNT = 7  # was 5 (recordings before 2026-12-06 have 5 — see gust_count_for_recording)
+GUST_COUNT = 7  # was 5 (recordings before 2026-12-06 have 5 — see recording_options)
 TARGET_R = 0.22
 REACT_THRESHOLD = 0.10  # how much "push back" against the gust counts as a reaction (was 0.15)
+REACT_THRESHOLD_JUMP = 0.20  # a jump moves the ring >= 0.3, so the hand must travel ~that far;
+# 0.10 here caught hand noise as "reactions" (sim: calm humans unsure 2/30 -> 0, sneaky cv 0.16 -> 0.05)
 REACT_WINDOW_MS = 1200
+# Live game since 2026-12-06: wind gusts + a target ring that jumps on every JUMP_EVERY-th event.
+# Every event blows the ball away from the ring; the response we look for is always "against the
+# wind" (= toward the ring). Keep in sync with world.ts.
+JUMP_R = 0.45
+JUMP_MIN = 0.3
+JUMP_EVERY = 2  # events 1, 3, 5 jump; 0, 2, 4, 6 are plain gusts
+GUST_ACCEL = 2.0  # plain gust (same as the old wind game)
+JUMP_WIND = 2.0  # gust that comes with a jump, from the new spot back toward the old one
+
+
+def is_jump(i: int) -> bool:
+    return i % JUMP_EVERY == JUMP_EVERY - 1
 
 M32 = 0xFFFFFFFF
 
@@ -53,11 +67,52 @@ def gust_schedule(seed: int, count: int = GUST_COUNT) -> tuple[list[dict], int]:
     return gusts, last["t"] + last["dur"] + 1500
 
 
-def gust_count_for_recording(seed: int, telemetry: list[TelemetryEvent]) -> int:
-    """Offline tools only (tests, rescore): old recordings were played with 5 gusts. Pick the
-    count whose game length matches the recording. The live server always uses GUST_COUNT."""
-    last = max((e.t for e in telemetry if e.type == "frame"), default=0)
-    return min((5, GUST_COUNT), key=lambda n: abs(gust_schedule(seed, n)[1] - last))
+def target_spots(gusts: list[dict]) -> list[tuple[float, float]]:
+    """Target centre after each event (unchanged on plain gusts) — same as targetSpots() in world.ts."""
+    spots, prev = [], (0.0, 0.0)
+    for i, g in enumerate(gusts):
+        if is_jump(i):
+            p = (JUMP_R * math.cos(g["angle"]), JUMP_R * math.sin(g["angle"]))
+            if math.hypot(p[0] - prev[0], p[1] - prev[1]) < JUMP_MIN:
+                p = (-p[0], -p[1])
+            prev = p
+        spots.append(prev)
+    return spots
+
+
+def wind_dirs(gusts: list[dict], mode: str = "jump") -> list[tuple[float, float]]:
+    """Unit wind direction of each event — same as windDir() in world.ts. Plain gust: its seeded
+    angle; jump: from the new spot back toward the old one (blows the ball away from the ring)."""
+    spots, out = target_spots(gusts), []
+    for i, g in enumerate(gusts):
+        if mode == "jump" and is_jump(i):
+            prev = spots[i - 1] if i else (0.0, 0.0)
+            dx, dy = prev[0] - spots[i][0], prev[1] - spots[i][1]
+            n = math.hypot(dx, dy)
+            out.append((dx / n, dy / n))
+        else:
+            out.append((math.cos(g["angle"]), math.sin(g["angle"])))
+    return out
+
+
+def target_track(t, gusts: list[dict]):
+    """Target (tx, ty) for every frame time in t."""
+    tx, ty = np.zeros_like(t), np.zeros_like(t)
+    for g, (x, y) in zip(gusts, target_spots(gusts), strict=True):
+        tx[t >= g["t"]], ty[t >= g["t"]] = x, y
+    return tx, ty
+
+
+def recording_options(seed: int, telemetry: list[TelemetryEvent]) -> dict:
+    """Offline tools only (tests, rescore): how an old recording was played. Recordings before
+    2026-12-06 had wind gusts (no tx/ty in frames), the first ones only 5. The live server always
+    scores the current game (jumping target, GUST_COUNT jumps)."""
+    frames = [e for e in telemetry if e.type == "frame"]
+    if frames and "tx" in frames[0].data:
+        return {"gust_count": GUST_COUNT, "mode": "jump"}
+    last = max((e.t for e in frames), default=0)
+    count = min((5, GUST_COUNT), key=lambda n: abs(gust_schedule(seed, n)[1] - last))
+    return {"gust_count": count, "mode": "wind"}
 
 
 def ramp(x: float, lo: float, hi: float) -> float:
@@ -65,18 +120,20 @@ def ramp(x: float, lo: float, hi: float) -> float:
     return float(np.clip((x - lo) / (hi - lo), 0, 1))
 
 
-def reaction_times(t, ux, uy, gusts) -> list[float]:
+def reaction_times(t, ux, uy, gusts, mode: str = "jump") -> list[float]:
+    """Delay between each scheduled event and the start of the player's response: the cursor
+    starts moving against the wind (on a jump that is toward the new ring)."""
     out = []
-    for g in gusts:
-        dx, dy = math.cos(g["angle"]), math.sin(g["angle"])
-        push_back = -(ux * dx + uy * dy)  # > 0 when the player tilts against the gust
+    for i, (g, (dx, dy)) in enumerate(zip(gusts, wind_dirs(gusts, mode), strict=True)):
+        push_back = -(ux * dx + uy * dy)  # > 0 = the response we expect (against the wind)
         smooth = np.convolve(push_back, np.ones(3) / 3, mode="same")
         before = (t >= g["t"] - 250) & (t < g["t"])
         if before.sum() < 3:
             continue
         baseline = smooth[before].mean()
         after = np.where((t >= g["t"]) & (t <= g["t"] + REACT_WINDOW_MS))[0]
-        hits = after[smooth[after] - baseline > REACT_THRESHOLD]
+        threshold = REACT_THRESHOLD_JUMP if mode == "jump" and is_jump(i) else REACT_THRESHOLD
+        hits = after[smooth[after] - baseline > threshold]
         if len(hits):
             out.append(float(t[hits[0]] - g["t"]))
     return out
@@ -147,7 +204,10 @@ def motion_smoothness(t, ux, uy) -> float | None:
 
 
 def score_tilt_ball(
-    challenge: Challenge, telemetry: list[TelemetryEvent], gust_count: int = GUST_COUNT
+    challenge: Challenge,
+    telemetry: list[TelemetryEvent],
+    gust_count: int = GUST_COUNT,
+    mode: str = "jump",
 ) -> dict[str, float]:
     gusts, _ = gust_schedule(challenge.seed, gust_count)
     frames = [e for e in telemetry if e.type == "frame"]
@@ -159,8 +219,9 @@ def score_tilt_ball(
         np.array([float(e.data.get(k, 0)) for e in frames]) for k in ("bx", "by", "ux", "uy")
     )
 
-    reactions = reaction_times(t, ux, uy, gusts)
-    on_target = float(np.mean(np.hypot(bx, by) < TARGET_R))
+    reactions = reaction_times(t, ux, uy, gusts, mode)
+    tx, ty = target_track(t, gusts) if mode == "jump" else (0.0, 0.0)
+    on_target = float(np.mean(np.hypot(bx - tx, by - ty) < TARGET_R))
     signals = {"gusts_noticed": float(len(reactions)), "on_target": on_target}
 
     if len(reactions) < 3:  # didn't really play — can't tell
@@ -175,7 +236,8 @@ def score_tilt_ball(
     parts = {  # each 0..1, 1 = human-like
         "speed": (0.25, ramp(mean_rt, 100, 170)),  # faster than ~120 ms is not a person
         "variability": (0.25, ramp(cv, 0.10, 0.22)),  # humans are inconsistent
-        "smoothness": (0.2, 0.5 if smoothness is None else ramp(smoothness, 0.15, 0.45)),
+        # 0.25-0.55 (was 0.15-0.45): real hands 0.79-0.93, delayed-jitter bot 0.2-0.35 (sim: 55/60 bot)
+        "smoothness": (0.2, 0.5 if smoothness is None else ramp(smoothness, 0.25, 0.55)),
         "imperfect": (0.1, 1.0 if on_target < 0.97 else 0.3),  # flawless play is suspicious
         # bonuses: missing them is not proof of a bot (calm humans exist), so floor at 0.5
         "corrections": (0.1, 0.5 + 0.5 * ramp(corrections, 1.0, 2.5)),

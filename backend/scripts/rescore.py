@@ -19,7 +19,7 @@ from pathlib import Path
 
 from app.models import Challenge, TelemetryEvent
 from app.scoring import score
-from app.scoring.tilt_ball import gust_count_for_recording
+from app.scoring.tilt_ball import recording_options
 
 SHOW = ["reaction_ms", "reaction_cv", "retarget_ms", "smoothness", "corrections", "exploration"]
 
@@ -44,7 +44,7 @@ def main() -> None:
             id="rescore", kind=rec["kind"], seed=rec["seed"], expires_at=datetime.now(UTC)
         )
         events = [TelemetryEvent(**e) for e in rec["events"]]
-        opts = {"gust_count": gust_count_for_recording(rec["seed"], events)} if rec["kind"] == "tilt-ball" else {}
+        opts = recording_options(rec["seed"], events) if rec["kind"] == "tilt-ball" else {}
         v = score(ch, events, **opts)
         rows.append(
             {

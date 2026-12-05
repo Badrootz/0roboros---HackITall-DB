@@ -13,11 +13,13 @@ import { makeBot, type BotKind } from './bots'
 import {
   BALL_R,
   TARGET_R,
-  gustAt,
   gustSchedule,
   ropeForce,
   ropeTaut,
   step,
+  targetAt,
+  targetSpots,
+  windAt,
   type Gust,
   type State,
 } from './world'
@@ -37,10 +39,10 @@ const clamp = (v: number) => Math.max(-1, Math.min(1, v))
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 
 const HINT: Record<Player, string> = {
-  hand: 'Raise one hand. The ring cursor follows it and is tied to the ball by a string — when the wind blows the ball away, pull it back. Video stays on your device.',
+  hand: 'Raise one hand. The ring cursor follows it and is tied to the ball by a string — when the wind blows it away or the ring jumps, pull it back in. Video stays on your device.',
   tilt: 'Hold your phone the way that feels level — that is "neutral". Tilt to roll the ball.',
   pointer:
-    'The ring cursor follows your mouse and is tied to the ball by a string — when the wind blows the ball away, pull it back.',
+    'The ring cursor follows your mouse and is tied to the ball by a string — when the wind blows it away or the ring jumps, pull it back in.',
   bot: 'A perfect bot is playing (reacts on the very next frame).',
   sneaky: 'A sneaky bot is playing (adds a 250 ms delay + random jitter to look human).',
 }
@@ -149,7 +151,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
       ctx.fill()
 
       // wind streaks while a gust blows
-      const [gx, gy] = gustAt(gusts, t)
+      const [gx, gy] = windAt(gusts, targetSpots(gusts), t)
       if (gx || gy) {
         const a = Math.atan2(gy, gx)
         const dx = Math.cos(a)
@@ -157,17 +159,17 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
         ctx.save()
         circle(c, c, R)
         ctx.clip()
-        ctx.strokeStyle = 'rgba(10,132,255,0.45)'
-        ctx.lineWidth = 2
+        ctx.strokeStyle = 'rgba(10,132,255,0.5)'
         ctx.lineCap = 'round'
-        for (let k = -3; k <= 3; k++) {
-          for (let j = 0; j < 3; j++) {
-            const along = ((t * 0.6 + j * R * 0.66 + (k + 3) * 37) % (R * 2)) - R
-            const ox = c - dy * k * R * 0.25 + dx * along
-            const oy = c + dx * k * R * 0.25 + dy * along
+        for (let k = -4; k <= 4; k++) {
+          for (let j = 0; j < 4; j++) {
+            const along = ((t * 0.9 + j * R * 0.5 + (k + 4) * 37) % (R * 2.4)) - R * 1.2
+            const ox = c - dy * k * R * 0.22 + dx * along
+            const oy = c + dx * k * R * 0.22 + dy * along
+            ctx.lineWidth = 1.5 + ((k + j) % 2)
             ctx.beginPath()
             ctx.moveTo(ox, oy)
-            ctx.lineTo(ox + dx * 18, oy + dy * 18)
+            ctx.lineTo(ox + dx * 30, oy + dy * 30)
             ctx.stroke()
           }
         }
@@ -186,9 +188,10 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
         ctx.setLineDash([])
       }
 
-      // target ring
-      const inside = Math.hypot(s.x, s.y) < TARGET_R
-      circle(c, c, TARGET_R * R)
+      // target ring: jumps to a new spot at each scheduled moment
+      const [tx, ty] = targetAt(gusts, targetSpots(gusts), t)
+      const inside = Math.hypot(s.x - tx, s.y - ty) < TARGET_R
+      circle(c + tx * R, c + ty * R, TARGET_R * R)
       ctx.strokeStyle = inside ? '#34c759' : dark ? '#48484a' : '#c7c7cc'
       ctx.lineWidth = 3
       ctx.stroke()
@@ -277,6 +280,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
       .then((challenge) => {
         if (cancelled || !challenge) return
         const { gusts, durationMs } = gustSchedule(challenge.seed)
+        const spots = targetSpots(gusts)
         let start = performance.now()
         let last = start
         let practice = player === 'hand' ? 0 : PRACTICE.length // index of the current spot
@@ -329,12 +333,19 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
           const dt = Math.min((now - last) / 1000, 0.05)
           last = now
 
-          if (bot) [input.ux, input.uy] = bot(s, t)
+          const target = targetAt(gusts, spots, t)
+          if (bot) [input.ux, input.uy] = bot(s, t, target)
           // (camera: input was set from the hand above; if the hand is lost the cursor just stays put)
-          const [gx, gy] = gustAt(gusts, t)
           const [fx, fy] = magnet ? ropeForce(input.ux, input.uy, s) : [input.ux, input.uy]
+          const [gx, gy] = windAt(gusts, spots, t)
           step(s, fx, fy, gx, gy, dt)
-          rec.record('frame', { bx: r3(s.x), by: r3(s.y), ux: r3(input.ux), uy: r3(input.uy) }, t)
+          // tx/ty: the target (the server recomputes it from the seed; recorded so offline tools
+          // can tell jump games from the old wind games)
+          rec.record(
+            'frame',
+            { bx: r3(s.x), by: r3(s.y), ux: r3(input.ux), uy: r3(input.uy), tx: r3(target[0]), ty: r3(target[1]) },
+            t,
+          )
 
           draw(t, gusts, Math.min(1, t / durationMs), tracker && !palm ? '✋' : undefined)
 
@@ -422,7 +433,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
       {phase !== 'done' && (
         <p className="max-w-xs text-center text-sm opacity-70">
           {phase === 'playing'
-            ? 'Keep the ball inside the ring. When the wind blows, pull against it.'
+            ? 'Keep the ball inside the ring. When the wind blows or the ring jumps, pull the ball back in.'
             : phase === 'scoring'
               ? 'Scoring…'
               : phase === 'error'
@@ -432,7 +443,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
                   : phase === 'practice'
                     ? 'Practice (no wind yet): the blue ring follows your hand and pulls the ball. Pull the ball into the dashed circle — left, then right.'
                     : phase === 'countdown' && player === 'hand'
-                      ? 'Show one hand to the camera. The blue ring follows it and is tied to the ball by a string. When the wind blows the ball away, pull it back.'
+                      ? 'Show one hand to the camera. The blue ring follows it and is tied to the ball by a string. When the wind blows it away or the ring jumps, pull it back in.'
                       : HINT[player]}
         </p>
       )}

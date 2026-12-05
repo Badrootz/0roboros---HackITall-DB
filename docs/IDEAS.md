@@ -5,7 +5,7 @@
 
 ## Built so far
 
-- **tilt-ball demo** (`frontend/src/games/tilt-ball/`, `backend/app/scoring/tilt_ball.py`): 7 seeded gusts in ~21 s (5 in ~16 s before 2026-12-06).
+- **tilt-ball demo** (`frontend/src/games/tilt-ball/`, `backend/app/scoring/tilt_ball.py`): 7 seeded gusts in ~21 s (5 in ~16 s before 2026-12-06); since 12-06 the ring also jumps on gusts 2, 4, 6.
   Score = reaction delay + its variability + hand-like vs white-noise motion + "too perfect" penalty,
   with bonuses for corrections after a gust and exploring at the start. Inhuman speed or white-noise
   jitter veto the score. Simulated: perfect bot → bot, sneaky bot → bot, crude human models → human

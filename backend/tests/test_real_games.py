@@ -14,7 +14,7 @@ import pytest
 
 from app.models import Challenge, TelemetryEvent
 from app.scoring import score
-from app.scoring.tilt_ball import gust_count_for_recording
+from app.scoring.tilt_ball import recording_options
 
 FILES = sorted((Path(__file__).parent / "real_games").glob("*.json"))
 
@@ -23,7 +23,7 @@ def rescore(path: Path):
     rec = json.loads(path.read_text(encoding="utf-8"))
     ch = Challenge(id="real", kind=rec["kind"], seed=rec["seed"], expires_at=datetime.now(UTC))
     events = [TelemetryEvent(**e) for e in rec["events"]]
-    opts = {"gust_count": gust_count_for_recording(rec["seed"], events)} if rec["kind"] == "tilt-ball" else {}
+    opts = recording_options(rec["seed"], events) if rec["kind"] == "tilt-ball" else {}
     return rec, score(ch, events, **opts)
 
 

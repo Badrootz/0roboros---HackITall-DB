@@ -12,7 +12,7 @@ const DEV = new URLSearchParams(location.search).has('dev')
 
 type Game = 'tilt-ball' | 'sword' | 'rune'
 const GAMES: [Game, string][] = [
-  ['tilt-ball', 'Ball in the wind'],
+  ['tilt-ball', 'Ring in the wind'],
   ['sword', 'Catch the sword'],
   ['rune', 'Draw the rune'],
 ]
