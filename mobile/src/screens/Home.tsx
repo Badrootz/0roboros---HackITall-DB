@@ -1,0 +1,86 @@
+// Home: device status + "Scan code". Never shows the trust score (rule: only /judge sees it).
+import { useEffect, useState } from 'react'
+import { Text } from 'react-native'
+import { api, type LocationDaySummary } from '../api'
+import { bleSupported, startBle, stopBle, subscribe, type BleState } from '../ble'
+import { API_URL, MOCK } from '../config'
+import { isTracking, startTracking, todaySummary } from '../location'
+import { Button, Card, colors, Row, Screen, Title } from '../ui'
+
+export default function Home({ onScan, onForget }: { onScan: () => void; onForget: () => void }) {
+  const [backend, setBackend] = useState('checking…')
+  const [tracking, setTracking] = useState<boolean | null>(null)
+  const [today, setToday] = useState<LocationDaySummary | null>(null)
+
+  async function refresh() {
+    api
+      .health()
+      .then((h) => setBackend(h.status))
+      .catch((e) => setBackend(`unreachable (${e.message ?? e})`))
+    setTracking(await isTracking().catch(() => false))
+    setToday(await todaySummary().catch(() => null))
+  }
+
+  const [ble, setBle] = useState<BleState | null>(null)
+
+  useEffect(() => {
+    refresh()
+    const unsubscribe = subscribe(setBle)
+    if (bleSupported()) startBle() // StreetPass-style: on by default while the app runs
+    return () => {
+      unsubscribe()
+    }
+  }, [])
+
+  return (
+    <Screen>
+      <Title sub="This phone is registered. Scan the code a site shows you to verify.">0roboros</Title>
+
+      <Button title="Scan verification code" onPress={onScan} />
+
+      <Card>
+        <Row label="Backend" value={backend} tone={backend.startsWith('ok') ? 'ok' : 'bad'} />
+        <Row
+          label="Daily routine"
+          value={tracking === null ? '…' : tracking ? 'learning' : 'off'}
+          tone={tracking ? 'ok' : 'bad'}
+        />
+        {today && (
+          <Text style={{ color: colors.muted, fontSize: 13 }}>
+            Today on this phone: {today.samples} fixes · {today.places} places · {today.moving_minutes} min
+            moving{today.mocked_samples ? ` · ${today.mocked_samples} fake-GPS fixes!` : ''}
+          </Text>
+        )}
+        {tracking === false && (
+          <Button title="Turn on routine learning" kind="secondary" onPress={() => startTracking().then(refresh)} />
+        )}
+      </Card>
+
+      <Card>
+        <Row
+          label="People nearby"
+          value={!bleSupported() ? 'needs rebuild' : ble?.running ? `${ble.nearby} now · ${ble.metToday} met` : 'off'}
+          tone={ble?.running ? 'ok' : 'bad'}
+        />
+        {ble?.myId && (
+          <Text style={{ color: colors.muted, fontSize: 12 }}>Your anonymous id (changes every 15 min): {ble.myId}</Text>
+        )}
+        {ble?.error && <Text style={{ color: colors.bad, fontSize: 13 }}>{ble.error}</Text>}
+        {bleSupported() && (
+          <Button
+            title={ble?.running ? 'Stop Bluetooth' : 'Start Bluetooth'}
+            kind="secondary"
+            onPress={() => (ble?.running ? stopBle() : startBle())}
+          />
+        )}
+      </Card>
+
+      <Text style={{ color: colors.muted, fontSize: 12 }}>
+        {MOCK ? 'MOCK API · ' : ''}
+        {API_URL || 'EXPO_PUBLIC_API_URL not set'}
+      </Text>
+      <Button title="Refresh" kind="secondary" onPress={refresh} />
+      <Button title="Forget this device (dev)" kind="secondary" onPress={onForget} />
+    </Screen>
+  )
+}

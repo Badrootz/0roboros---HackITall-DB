@@ -1,33 +1,114 @@
+// Screen flow (plain state, no router — a handful of screens):
+// loading → onboarding (first launch) → home → scan → [play] → result → home
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
-import { API_URL } from './src/config'
+import { ActivityIndicator, Text } from 'react-native'
+import type { ChallengeKind, ClaimResponse, DeviceCredentials, PlayMessage } from './src/api'
+import { forgetDevice, loadDevice } from './src/device'
+import Home from './src/screens/Home'
+import Onboarding from './src/screens/Onboarding'
+import Play from './src/screens/Play'
+import Scan from './src/screens/Scan'
+import { Button, colors, Screen, Title } from './src/ui'
 
-// Placeholder: proves the app can reach the backend. P3 replaces this with the real screens
-// (onboarding → scan QR → Face ID → game in WebView), see docs/PLAN.md.
+type View_ =
+  | { name: 'loading' }
+  | { name: 'onboarding' }
+  | { name: 'home' }
+  | { name: 'scan' }
+  | { name: 'play'; sessionId: string; kind: ChallengeKind | null }
+  | { name: 'result'; ok: boolean; text: string }
+
 export default function App() {
-  const [backend, setBackend] = useState('checking…')
+  const [device, setDevice] = useState<DeviceCredentials | null>(null)
+  const [view, setView] = useState<View_>({ name: 'loading' })
 
   useEffect(() => {
-    if (!API_URL) return setBackend('EXPO_PUBLIC_API_URL not set (see .env.example)')
-    fetch(`${API_URL}/api/health`)
-      .then((r) => r.json())
-      .then((h) => setBackend(h.status))
-      .catch((e) => setBackend(`unreachable: ${e}`))
+    loadDevice()
+      .then((d) => {
+        setDevice(d)
+        setView(d ? { name: 'home' } : { name: 'onboarding' })
+      })
+      .catch(() => setView({ name: 'onboarding' }))
   }, [])
 
+  const home = () => setView({ name: 'home' })
+  const done = { name: 'result', ok: true, text: 'Verified. You can go back to the site.' } as const
+
+  function onClaimed(sessionId: string, claim: ClaimResponse) {
+    // allow / tarpit look the same here on purpose: the phone never learns it was tarpitted.
+    if (claim.decision === 'challenge' || claim.decision === 'step_up')
+      setView({ name: 'play', sessionId, kind: claim.challenge_kind })
+    else setView(done)
+  }
+
+  function onPlayed(msg: PlayMessage) {
+    setView(msg.type === 'done' ? done : { name: 'result', ok: false, text: msg.message })
+  }
+
+  let screen
+  switch (view.name) {
+    case 'loading':
+      screen = (
+        <Screen style={{ justifyContent: 'center' }}>
+          <ActivityIndicator />
+        </Screen>
+      )
+      break
+    case 'onboarding':
+      screen = (
+        <Onboarding
+          onDone={(d) => {
+            setDevice(d)
+            home()
+          }}
+        />
+      )
+      break
+    case 'home':
+      screen = (
+        <Home
+          onScan={() => setView({ name: 'scan' })}
+          onForget={() =>
+            forgetDevice().then(() => {
+              setDevice(null)
+              setView({ name: 'onboarding' })
+            })
+          }
+        />
+      )
+      break
+    case 'scan':
+      screen = <Scan token={device!.device_token} onClaimed={onClaimed} onCancel={home} />
+      break
+    case 'play':
+      screen = (
+        <Play
+          sessionId={view.sessionId}
+          kind={view.kind}
+          token={device!.device_token}
+          onDone={onPlayed}
+          onCancel={home}
+        />
+      )
+      break
+    case 'result':
+      screen = (
+        <Screen style={{ justifyContent: 'center' }}>
+          <Text style={{ fontSize: 64, textAlign: 'center', color: view.ok ? colors.ok : colors.bad }}>
+            {view.ok ? '✓' : '✗'}
+          </Text>
+          <Title sub={view.text}>{view.ok ? 'Done' : 'Something went wrong'}</Title>
+          <Button title="Back" onPress={home} />
+        </Screen>
+      )
+      break
+  }
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>0roboros</Text>
-      <Text style={styles.sub}>backend: {backend}</Text>
-      <Text style={styles.sub}>{API_URL || '—'}</Text>
-      <StatusBar style="auto" />
-    </View>
+    <>
+      {screen}
+      <StatusBar style="dark" />
+    </>
   )
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },
-  title: { fontSize: 34, fontWeight: '600' },
-  sub: { fontSize: 13, opacity: 0.6, textAlign: 'center' },
-})
