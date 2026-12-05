@@ -31,6 +31,11 @@ export type Decision = 'allow' | 'challenge' | 'step_up' | 'tarpit'
 export type NewSessionRequest = { site: string; action: string; amount?: number }
 export type NewSession = { session_id: string; qr_url: string; expires_at: string }
 export type SessionState = { status: SessionStatus; shown_as: ShownAs }
+export type ClaimResult = { decision: Decision; challenge_kind: 'tilt-ball' | 'sword' | null }
+
+// ---- devices (the app does this; the web "phone" at /phone too, for tests) -------
+
+export type DeviceCreated = { device_id: string; device_token: string }
 
 // ---- judge dashboard (demo only) -------------------------------------------
 
@@ -101,4 +106,17 @@ export const api = {
     fetch(`/api/sessions/${encodeURIComponent(id)}`).then((r) => json<SessionState>(r)),
 
   judgeDevices: () => fetch('/api/judge/devices').then((r) => json<JudgeDevice[]>(r)),
+
+  registerDevice: (platform: string, model: string) =>
+    fetch('/api/devices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform, model }),
+    }).then((r) => json<DeviceCreated>(r)),
+
+  claimSession: (id: string, token: string) =>
+    fetch(`/api/sessions/${encodeURIComponent(id)}/claim`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => json<ClaimResult>(r)),
 }

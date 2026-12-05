@@ -10,6 +10,8 @@ import { backend, MOCK, mockApi, withMock } from '../lib/mock'
 type Step = 'form' | 'verify' | 'success' | 'denied' | 'expired' | 'error'
 
 const POLL_MS = 1500
+// `?dev`: link under the QR that opens the web phone (/phone) — test the flow without the app
+const DEV = new URLSearchParams(location.search).has('dev')
 const fmt = (n: number) =>
   n.toLocaleString('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 })
 
@@ -197,6 +199,21 @@ function Verify(props: { session: NewSession; amount: number; to: string; onCanc
         Scan with the <b>0roboros</b> app to send {amount.toLocaleString()} EUR to {to}.
       </p>
       <canvas ref={canvas} className="rounded-xl ring-1 ring-slate-200" />
+      <p className="font-mono text-xs text-slate-400">
+        code {session.session_id}
+        {DEV && (
+          <>
+            {' · '}
+            <a
+              href={`/phone?session=${session.session_id}`}
+              target="_blank"
+              className="text-indigo-600 underline"
+            >
+              open web phone ↗
+            </a>
+          </>
+        )}
+      </p>
       <p className="flex items-center gap-2 text-sm text-slate-500">
         <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-500" />
         Waiting for your phone · {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}

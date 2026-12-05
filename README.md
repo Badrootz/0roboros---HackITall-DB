@@ -96,6 +96,7 @@ Open http://localhost:5173. Python too old on Mac? `brew install python@3.12` �
 | `/bank` | **Lumen Bank** (fictional) — transfer → QR → waits for the phone → result | http://localhost:5173/bank?mock |
 | `/play?session=…&kind=…` | what the Android app opens in its WebView (game, no verdict shown) | http://localhost:5173/play?session=test&kind=sword |
 | `/judge` | judge dashboard: hidden trust per device, tarpitted sessions | http://localhost:5173/judge?mock |
+| `/phone` | **web phone** = test stand-in for the Android app: register → paste the code from `/bank` → claim → game played by you (camera) or a bot | http://localhost:5173/bank?dev → "open web phone ↗" under the QR |
 
 `?mock` = fake backend in the browser for sessions + judge (until P1's endpoints exist). On `/bank?mock`
 two buttons under the QR pretend a human phone or a bot scanned it — the bot is told "success" (tarpit),
