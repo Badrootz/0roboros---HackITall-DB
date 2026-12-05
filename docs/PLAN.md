@@ -29,7 +29,7 @@ split it with you (say which part you take, in the item's line). Never start som
 | Q1 | any | fill `docs/BRIEF.md` (official task + judging criteria) | criteria are in the file — they decide what the pitch stresses |
 | Q2 | P1 | stable HTTPS URL everyone uses (named tunnel or deploy), in the team chat + `mobile/.env` ✅ `https://oroboros.taila0b243.ts.net` (`make share`) | phone + laptops reach `/api/health` on it |
 | Q3 ✅ | P2 | `/bank` uses `POST /demo-bank/transfer` (not `shown_as` alone): balance moves only on `allowed`; demo-only panel "server side: blocked for review" on tarpit | bot via `/phone` → page says sent, balance unchanged, panel says blocked |
-| Q4 | P3 | tutorial screen after register: 3 games via `onboardingUrl`, progress from `api.onboarding` | new phone → 3 games → home |
+| Q4 | P3 🔨 | tutorial screen after register: 3 games via `onboardingUrl`, progress from `api.onboarding` | new phone → 3 games → home |
 | Q5 | P3 | BLE test with a 2nd device (borrowed Android, or nRF Connect on an iPhone advertising our UUID) | contact shows on `/judge` → decide: keep BLE or switch to QR vouch |
 | Q6 | any | record 10+ real people (tilt-ball + sword, "Save recording") | recordings shared with P1 |
 | Q7 | P1 | 🔗Q6 tune scorer thresholds with `scripts/rescore.py` on the real recordings | real people → `human`, bots → `bot`, numbers in the commit |
