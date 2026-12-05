@@ -31,7 +31,7 @@ split it with you (say which part you take, in the item's line). Never start som
 | Q3 ✅ | P2 | `/bank` uses `POST /demo-bank/transfer` (not `shown_as` alone): balance moves only on `allowed`; demo-only panel "server side: blocked for review" on tarpit | bot via `/phone` → page says sent, balance unchanged, panel says blocked |
 | Q4 | P3 ✅ (tested on the phone via the shared URL: 3 games → home, games part 0.95 in `/judge`) | tutorial screen after register: 3 games via `onboardingUrl`, progress from `api.onboarding` | new phone → 3 games → home |
 | Q5 | P3 | BLE test with a 2nd device (borrowed Android, or nRF Connect on an iPhone advertising our UUID) | contact shows on `/judge` → decide: keep BLE or switch to QR vouch |
-| Q6 | any | record 10+ real people (tilt-ball + sword, "Save recording") | recordings shared with P1 |
+| Q6 ✅ | any (P2: 4 jury members, first time playing, all `human` 0.86–1.00 → `backend/tests/real_games/` + `test_real_games.py`; 10+ would be better) | record 10+ real people (tilt-ball + sword, "Save recording") | recordings shared with P1 |
 | Q7 | P1 | 🔗Q6 tune scorer thresholds with `scripts/rescore.py` on the real recordings | real people → `human`, bots → `bot`, numbers in the commit |
 | Q8 | all | integration check (`integration-check` skill): Android phone + `/bank` on the projector laptop | the demo script runs without touching code |
 

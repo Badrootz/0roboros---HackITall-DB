@@ -3,6 +3,7 @@ import { api, type Verdict } from '../../lib/api'
 import {
   drawPreview,
   environmentFlags,
+  handCursor,
   palmCenter,
   startHandTracker,
   type HandTracker,
@@ -231,9 +232,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
     }
 
     // ---- hand tracking (camera) ---------------------------------------------
-    const HAND_RANGE = 0.2 // palm moving 20% of the frame width from where it first appeared = arena edge
     let tracker: HandTracker | null = null
-    let handBase: { x: number; y: number } | null = null
     let handSmooth: { x: number; y: number } | null = null
     const preview = previewRef.current
 
@@ -282,13 +281,9 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
         const frame = (now: number) => {
           if (cancelled) return
           const palm = readHand(now)
-          if (palm && handBase) {
-            input.ux = clamp(-(palm.x - handBase.x) / HAND_RANGE) // camera image is not mirrored
-            input.uy = clamp((palm.y - handBase.y) / HAND_RANGE)
-          }
+          if (palm) Object.assign(input, handCursor(palm)) // fixed zone in the middle of the camera
 
           if (!playing) {
-            if (palm && !handBase) handBase = palm // where the hand first appears = arena center
             if (practice < PRACTICE.length) {
               // practice: free movement, no wind, nothing recorded
               const dt = Math.min((now - last) / 1000, 0.05)
@@ -337,7 +332,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
           step(s, fx, fy, gx, gy, dt)
           rec.record('frame', { bx: r3(s.x), by: r3(s.y), ux: r3(input.ux), uy: r3(input.uy) }, t)
 
-          draw(t, gusts, Math.min(1, t / durationMs))
+          draw(t, gusts, Math.min(1, t / durationMs), tracker && !palm ? '✋' : undefined)
 
           if (t < durationMs) {
             raf = requestAnimationFrame(frame)

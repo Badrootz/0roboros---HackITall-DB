@@ -23,7 +23,8 @@ frontend/public/models/
 .idea/
 .vscode/
 
-# real players' game recordings (hand points of real people) — share by USB/chat, never commit
+# real players' raw recordings from Downloads — not committed. Anonymised ones the team agreed to keep
+# live in backend/tests/real_games/ (regression test for the scorers).
 recordings/
 oroboros-*.json
 

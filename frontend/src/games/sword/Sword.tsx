@@ -3,6 +3,7 @@ import { api, type Verdict } from '../../lib/api'
 import {
   drawPreview,
   environmentFlags,
+  handCursor,
   palmCenter,
   startHandTracker,
   type HandTracker,
@@ -34,7 +35,6 @@ const COUNTDOWN_MS = 2500
 // recorded or scored), so a first-timer learns the control before the real game starts.
 const PRACTICE = [-0.6, 0.6]
 const PRACTICE_HIT = 0.08
-const HAND_RANGE = 0.22 // palm moving 22% of the frame width from its start = arena edge
 const clamp = (v: number) => Math.max(-1, Math.min(1, v))
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 
@@ -221,7 +221,6 @@ export default function Sword({ player, onExit, session, quiet, onFinished, onEr
 
     // ---- hand tracking -----------------------------------------------------
     let tracker: HandTracker | null = null
-    let handBase: number | null = null
     let handSmooth: number | null = null
     const preview = previewRef.current
 
@@ -230,7 +229,7 @@ export default function Sword({ player, onExit, session, quiet, onFinished, onEr
       const { hand, fresh } = tracker.poll(now)
       if (preview) drawPreview(preview, tracker.video, hand)
       if (!hand) return null
-      const x = palmCenter(hand).x
+      const x = handCursor(palmCenter(hand)).ux // fixed zone in the middle of the camera
       handSmooth = handSmooth === null ? x : handSmooth + 0.5 * (x - handSmooth)
       if (playing && fresh) {
         const data: Record<string, number> = {}
@@ -271,10 +270,9 @@ export default function Sword({ player, onExit, session, quiet, onFinished, onEr
         const frame = (now: number) => {
           if (cancelled) return
           const palm = readHand(now)
-          if (palm !== null && handBase !== null) ux = clamp(-(palm - handBase) / HAND_RANGE) // camera not mirrored
+          if (palm !== null) ux = palm
 
           if (!playing) {
-            if (palm !== null && handBase === null) handBase = palm
             if (practice < PRACTICE.length) {
               // practice: nothing falls, nothing recorded
               if (palm !== null && Math.abs(ux - PRACTICE[practice]) < PRACTICE_HIT) practice++
@@ -318,7 +316,7 @@ export default function Sword({ player, onExit, session, quiet, onFinished, onEr
             judged++
           }
 
-          draw(t, drops, Math.min(1, t / durationMs))
+          draw(t, drops, Math.min(1, t / durationMs), tracker && palm === null ? '✋' : undefined)
 
           if (t < durationMs) {
             raf = requestAnimationFrame(frame)

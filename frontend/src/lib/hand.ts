@@ -37,6 +37,9 @@ export function preloadHandModel(): Promise<HandLandmarker> {
       baseOptions: { modelAssetPath: await modelPath(), delegate: 'GPU' },
       runningMode: 'VIDEO',
       numHands: 1,
+      // keep following a hand that is partly out of the frame / moving fast (defaults are 0.5)
+      minHandPresenceConfidence: 0.3,
+      minTrackingConfidence: 0.3,
     })
   })()
   landmarkerPromise.catch(() => (landmarkerPromise = null)) // allow a retry after a failure
@@ -112,6 +115,16 @@ export function palmCenter(h: Hand): { x: number; y: number } {
 
 export const HAND_EDGES = HandLandmarker.HAND_CONNECTIONS
 
+/** Play zone, fixed in the middle of the camera image (0..1 frame units). The palm at the zone's edge =
+ * the arena's edge, so the whole game is reachable with the hand fully inside the frame. */
+export const ZONE = { cx: 0.5, cy: 0.5, range: 0.25 }
+
+/** Palm → cursor in -1..1 (x mirrored: the camera image is not, the screen is a selfie view). */
+export function handCursor(p: { x: number; y: number }) {
+  const c = (v: number) => Math.max(-1, Math.min(1, v))
+  return { ux: c(-(p.x - ZONE.cx) / ZONE.range), uy: c((p.y - ZONE.cy) / ZONE.range) }
+}
+
 /** Cheap environment checks — lazy attackers get caught, careful ones can spoof these. */
 export function environmentFlags(cameraLabel: string) {
   const gl = document.createElement('canvas').getContext('webgl')
@@ -133,6 +146,13 @@ export function drawPreview(c: HTMLCanvasElement, video: HTMLVideoElement, hand:
   ctx.translate(w, 0)
   ctx.scale(-1, 1)
   ctx.drawImage(video, 0, 0, w, h)
+  // play zone: keep the palm inside this box
+  const { cx, cy, range } = ZONE
+  ctx.setLineDash([5, 4])
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'
+  ctx.lineWidth = 1.5
+  ctx.strokeRect((cx - range) * w, (cy - range) * h, 2 * range * w, 2 * range * h)
+  ctx.setLineDash([])
   if (hand) {
     ctx.strokeStyle = '#34c759'
     ctx.lineWidth = 2
@@ -142,6 +162,11 @@ export function drawPreview(c: HTMLCanvasElement, video: HTMLVideoElement, hand:
       ctx.lineTo(hand[end].x * w, hand[end].y * h)
       ctx.stroke()
     }
+    const p = palmCenter(hand)
+    ctx.fillStyle = '#0a84ff'
+    ctx.beginPath()
+    ctx.arc(p.x * w, p.y * h, 5, 0, Math.PI * 2)
+    ctx.fill()
   }
   ctx.restore()
 }
