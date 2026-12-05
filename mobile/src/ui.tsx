@@ -35,18 +35,18 @@ export function Button({
 }: {
   title: string
   onPress: () => void
-  kind?: 'primary' | 'secondary'
+  kind?: 'primary' | 'secondary' | 'danger'
   busy?: boolean
   disabled?: boolean
 }) {
-  const primary = kind === 'primary'
+  const primary = kind !== 'secondary' // filled button, white text
   return (
     <Pressable
       onPress={onPress}
       disabled={busy || disabled}
       style={({ pressed }) => [
         s.button,
-        primary ? s.primary : s.secondary,
+        kind === 'danger' ? { backgroundColor: colors.bad } : primary ? s.primary : s.secondary,
         (pressed || busy || disabled) && { opacity: 0.6 },
       ]}
     >

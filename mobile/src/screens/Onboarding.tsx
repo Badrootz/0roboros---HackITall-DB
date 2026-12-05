@@ -11,7 +11,7 @@ import { Button, Card, colors, ErrorText, Screen, Title } from '../ui'
 const POINTS = [
   ['📷', 'Camera', 'Scan verification codes and play short hand games. Video never leaves your phone.'],
   ['📍', 'Location, all the time', 'Learns your daily routine on this phone. Only a daily summary is sent, never your locations.'],
-  ['🔒', 'Fingerprint / face', 'Confirms it is really you before every verification.'],
+  ['🔒', 'Fingerprint / screen lock', 'Confirms it is really you before every verification.'],
 ] as const
 
 export default function Onboarding({ onDone }: { onDone: (d: DeviceCredentials) => void }) {
@@ -32,9 +32,12 @@ export default function Onboarding({ onDone }: { onDone: (d: DeviceCredentials) 
       const loc = await requestLocationPermissions()
       if (loc !== 'denied') await startTracking().catch(() => {}) // works best with "always"
 
-      setStep('Checking biometrics…')
-      const bio = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync())
-      if (!bio) throw new Error('Set up a fingerprint or face unlock on this phone first.')
+      setStep('Checking screen lock…')
+      // Fingerprint/face when the device has it; otherwise the screen-lock PIN/pattern (e.g. a handheld
+      // without biometrics). authenticateAsync falls back to the PIN by itself.
+      const level = await LocalAuthentication.getEnrolledLevelAsync()
+      if (level === LocalAuthentication.SecurityLevel.NONE)
+        throw new Error('Set up a screen lock (PIN, pattern or fingerprint) on this device first.')
 
       setStep('Registering this device…')
       onDone(await registerDevice())

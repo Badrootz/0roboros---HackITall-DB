@@ -40,7 +40,7 @@ export default function Scan({
     try {
       setStatus('Confirm it is you…')
       const auth = await LocalAuthentication.authenticateAsync({ promptMessage: 'Confirm it is you' })
-      if (!auth.success) throw new Error('Biometric check cancelled.')
+      if (!auth.success) throw new Error('Check cancelled.')
       setStatus('Checking…')
       onClaimed(sessionId, await api.claimSession(sessionId, token))
     } catch (e) {

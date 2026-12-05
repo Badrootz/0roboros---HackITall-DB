@@ -1,6 +1,6 @@
 // Home: device status + "Scan code". Never shows the trust score (rule: only /judge sees it).
 import { useEffect, useState } from 'react'
-import { Text } from 'react-native'
+import { Alert, Text } from 'react-native'
 import { api, type LocationDaySummary } from '../api'
 import { allowBackground, bleSupported, startBle, stopBle, subscribe, type BleState } from '../ble'
 import { API_URL, MOCK } from '../config'
@@ -100,7 +100,21 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
         {deviceId ? ` · ${deviceId}` : ''}
       </Text>
       <Button title="Refresh" kind="secondary" onPress={refresh} />
-      <Button title="Forget this device (dev)" kind="secondary" onPress={onForget} />
+      <Button
+        title="Forget this device (dev)"
+        kind="danger"
+        onPress={() =>
+          Alert.alert(
+            'Forget this device?',
+            'This phone logs out of 0roboros and Bluetooth stops. Registering again brings back the same device and its history.',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Forget', style: 'destructive', onPress: onForget },
+            ],
+            { cancelable: true },
+          )
+        }
+      />
     </Screen>
   )
 }
