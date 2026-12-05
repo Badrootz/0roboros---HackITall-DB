@@ -4,13 +4,14 @@ import { Text } from 'react-native'
 import { api, type LocationDaySummary } from '../api'
 import { allowBackground, bleSupported, startBle, stopBle, subscribe, type BleState } from '../ble'
 import { API_URL, MOCK } from '../config'
-import { isTracking, startTracking, todaySummary } from '../location'
+import { isTracking, requestStepPermission, startTracking, todaySteps, todaySummary } from '../location'
 import { Button, Card, colors, Row, Screen, Title } from '../ui'
 
 export default function Home({ onScan, onForget }: { onScan: () => void; onForget: () => void }) {
   const [backend, setBackend] = useState('checking…')
   const [tracking, setTracking] = useState<boolean | null>(null)
   const [today, setToday] = useState<LocationDaySummary | null>(null)
+  const [steps, setSteps] = useState<number | null>(null)
 
   async function refresh() {
     api
@@ -19,12 +20,16 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
       .catch((e) => setBackend(`unreachable (${e.message ?? e})`))
     setTracking(await isTracking().catch(() => false))
     setToday(await todaySummary().catch(() => null))
+    setSteps(await todaySteps().catch(() => null))
   }
 
   const [ble, setBle] = useState<BleState | null>(null)
 
   useEffect(() => {
     refresh()
+    requestStepPermission().then((ok) => {
+      if (ok) refresh()
+    }) // "Physical activity": optional, adds steps to the routine
     const unsubscribe = subscribe(setBle)
     if (bleSupported()) startBle() // StreetPass-style: on by default, then keeps running in the background
     return () => {
@@ -48,7 +53,8 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
         {today && (
           <Text style={{ color: colors.muted, fontSize: 13 }}>
             Today on this phone: {today.samples} fixes · {today.places} places · {today.moving_minutes} min
-            moving{today.mocked_samples ? ` · ${today.mocked_samples} fake-GPS fixes!` : ''}
+            moving{steps != null ? ` · ${steps} steps` : ''}
+            {today.mocked_samples ? ` · ${today.mocked_samples} fake-GPS fixes!` : ''}
           </Text>
         )}
         {tracking === false && (

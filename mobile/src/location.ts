@@ -6,6 +6,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Location from 'expo-location'
 import * as TaskManager from 'expo-task-manager'
+import { PermissionsAndroid, Platform } from 'react-native'
+import Native from '../modules/oroboros-ble'
 import { api, type LocationDaySummary } from './api'
 import { loadDevice } from './device'
 
@@ -19,11 +21,24 @@ const HISTORY_DAYS = 7
 type Point = { lat: number; lon: number }
 type Sample = Point & { t: number; mocked: boolean }
 type Place = Point & { n: number; night: number }
-type DayState = { day: string; samples: number; mocked: number; movingMs: number; last?: Sample; places: Place[] }
+type DayState = {
+  day: string
+  samples: number
+  mocked: number
+  movingMs: number
+  last?: Sample
+  places: Place[]
+  steps?: number // steps today (hardware step counter), sent as `steps`
+  counter?: number // last raw step-counter value (steps since reboot)
+}
 type History = { home?: Point; days: { day: string; places: Point[] }[] }
 
 const DAY_KEY = 'oroboros.loc.day'
 const HISTORY_KEY = 'oroboros.loc.history'
+// Dev builds only: every raw fix, to check accuracy on a map. Stays on the phone, never sent; release builds
+// don't keep it. Read it with: adb exec-out run-as com.team0roboros.app cat databases/RKStorage
+const DEBUG_POINTS_KEY = 'oroboros.loc.debugPoints'
+const DEBUG_POINTS_MAX = 5000
 
 // ---- geometry -----------------------------------------------------------------
 function distanceM(a: Point, b: Point) {
@@ -95,6 +110,7 @@ export function summarize(d: DayState, h: History): LocationDaySummary {
     moving_minutes: Math.round(d.movingMs / 60_000),
     night_home: nightSpots.length > 0 && (!h.home || nightSpots.some((p) => near(p, h.home!))),
     mocked_samples: d.mocked,
+    steps: d.steps ?? null, // null = not measured (no sensor / permission, or no reading yet today)
   }
 }
 
@@ -105,17 +121,20 @@ export async function ingest(locations: Location.LocationObject[]) {
   const history = await read<History>(HISTORY_KEY, { days: [] })
   const toSend: LocationDaySummary[] = []
 
-  for (const l of [...locations].sort((a, b) => a.timestamp - b.timestamp)) {
+  const sorted = [...locations].sort((a, b) => a.timestamp - b.timestamp)
+  for (const l of sorted) {
     const s: Sample = { t: l.timestamp, lat: l.coords.latitude, lon: l.coords.longitude, mocked: !!l.mocked }
     const d = localDay(s.t)
     if (d !== day.day) {
       archiveDay(history, day)
       if (day.samples) toSend.push(summarize(day, history)) // final version of yesterday
-      day = emptyDay(d)
+      day = { ...emptyDay(d), counter: day.counter } // keep the step baseline across midnight
     }
     addSample(day, s)
   }
+  await addSteps(day)
   toSend.push(summarize(day, history)) // today so far (backend keeps the latest per day)
+  if (__DEV__) await keepDebugPoints(sorted, day.steps)
 
   await write(DAY_KEY, day)
   await write(HISTORY_KEY, history)
@@ -128,9 +147,62 @@ export async function ingest(locations: Location.LocationObject[]) {
   for (const s of toSend)
     await api
       .sendLocation(s, device.device_token)
-      .then(() => __DEV__ && console.log(`[gps] sent ${s.day}: ${s.samples} fixes`))
-      .catch((e) => __DEV__ && console.warn(`[gps] send failed: ${e instanceof Error ? e.message : e}`))
+      .then(() => debugLastSend(`sent ${s.day}: ${s.samples} fixes, ${s.steps ?? '?'} steps`))
+      .catch((e) => debugLastSend(`send failed: ${e instanceof Error ? e.message : e}`))
   return toSend
+}
+
+/** Steps since the last reading go to today. The counter restarts at 0 after a reboot. */
+async function addSteps(day: DayState) {
+  const c = await stepCounter()
+  if (c == null) return
+  if (day.counter != null) day.steps = (day.steps ?? 0) + (c >= day.counter ? c - day.counter : c)
+  else day.steps ??= 0 // first reading today: only a baseline
+  day.counter = c
+}
+
+/** Dev only: log + remember the last send (the background task's logs don't always reach Metro). */
+async function debugLastSend(text: string) {
+  if (!__DEV__) return
+  console.log(`[gps] ${text}`)
+  await write('oroboros.loc.debugLastSend', { at: new Date().toISOString(), text })
+}
+
+async function keepDebugPoints(locations: Location.LocationObject[], steps?: number) {
+  const pts = await read<unknown[]>(DEBUG_POINTS_KEY, [])
+  for (const l of locations)
+    pts.push({
+      t: l.timestamp,
+      lat: l.coords.latitude,
+      lon: l.coords.longitude,
+      acc: l.coords.accuracy,
+      speed: l.coords.speed,
+      mocked: !!l.mocked,
+      steps, // steps today when this batch came in
+    })
+  await write(DEBUG_POINTS_KEY, pts.slice(-DEBUG_POINTS_MAX))
+}
+
+/** Raw hardware step counter (steps since reboot), or null without sensor / permission / native module. */
+export async function stepCounter(): Promise<number | null> {
+  if (Platform.OS !== 'android' || !Native?.stepCounter) return null
+  const ok = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION).catch(() => false)
+  return ok ? Native.stepCounter().catch(() => null) : null
+}
+
+/** Ask for "Physical activity" (Android 10+). Optional: the routine works without steps. */
+export async function requestStepPermission() {
+  if (Platform.OS !== 'android' || !Native?.stepCounter) return false
+  const r = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION).catch(() => 'denied')
+  return r === PermissionsAndroid.RESULTS.GRANTED
+}
+
+/** Steps today, read now (also between fixes) — for the home screen. */
+export async function todaySteps() {
+  const day = await read<DayState>(DAY_KEY, emptyDay(localDay(Date.now())))
+  if (day.day !== localDay(Date.now())) return null
+  await addSteps(day) // on a copy only: the background task owns DAY_KEY (writing here could drop its fixes)
+  return day.steps ?? null
 }
 
 /** Today's summary as it would be sent — for the home screen. */

@@ -21,6 +21,8 @@ export type OroborosBleNative = {
   status(): NativeBleStatus
   ignoresBatteryOptimizations(): boolean
   openBatterySettings(): void
+  /** Steps since reboot from the hardware step counter; null = no sensor / no permission / no answer. */
+  stepCounter(): Promise<number | null>
 }
 
 export const SERVICE_UUID = '6f726f62-6f72-6f73-2d62-6c652d763031'

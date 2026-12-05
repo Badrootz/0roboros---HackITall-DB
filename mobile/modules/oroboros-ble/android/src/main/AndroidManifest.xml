@@ -6,6 +6,8 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <!-- Hardware step counter (OroborosBleModule.stepCounter) for the daily routine summary. -->
+  <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
   <application>
     <!-- StreetPass-style: keeps advertising + scanning with the app closed (notification "0roboros active"). -->
