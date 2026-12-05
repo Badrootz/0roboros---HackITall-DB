@@ -88,6 +88,16 @@ Open http://localhost:5173. Python too old on Mac? `brew install python@3.12` �
 | `make mobile` / `make android` | Metro for the app / build + install on the phone |
 | `make clean` | delete installed deps |
 
+### Recording real players (to tune the scoring)
+
+1. Open http://localhost:5173 (or the tunnel URL), pick a game, type a code for the player (`p01`, `p02`, … — **no real names**), play with the camera.
+2. After the result press **Save recording ⬇** → a JSON lands in Downloads. Also save a few bot runs (*Watch a sneaky bot try*).
+3. Put all files in a `recordings/` folder at the repo root (git-ignored — **never commit them**, they are real people's hand movements) and give them to P1.
+4. P1: `cd backend` → `.venv/bin/python -m scripts.rescore ../recordings` (Windows `.venv\Scripts\python`) prints each game with today's
+   scorer; change thresholds in `app/scoring/`, run again, see who flips. `--csv out.csv` for a spreadsheet.
+
+Only hand-point coordinates and game frames are saved — never video. The button exists only on the demo page, not in the app flow.
+
 ### Try the current demo (web)
 
 | page | what | try it |

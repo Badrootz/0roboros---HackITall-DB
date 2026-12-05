@@ -7,7 +7,7 @@ import {
   startHandTracker,
   type HandTracker,
 } from '../../lib/hand'
-import { createRecorder } from '../../lib/telemetry'
+import { createRecorder, downloadRecording, type RecordingDraft } from '../../lib/telemetry'
 import { makeBot, type BotKind } from './bots'
 import {
   BALL_R,
@@ -51,6 +51,7 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
   const previewRef = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<Phase>('loading')
   const [verdict, setVerdict] = useState<Verdict | null>(null)
+  const [draft, setDraft] = useState<RecordingDraft | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [run, setRun] = useState(0)
@@ -296,7 +297,20 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
             .verify(challenge.id, rec.events(), session)
             .then((v) => {
               if (cancelled) return
-              if (!session) setVerdict(v)
+              if (!session) {
+                setVerdict(v)
+                // demo page only (never in the app flow): keep the raw game for "Save recording"
+                setDraft({
+                  kind: 'tilt-ball',
+                  seed: challenge.seed,
+                  challenge_id: challenge.id,
+                  player,
+                  verdict: v.verdict,
+                  human_score: v.human_score,
+                  signals: v.signals,
+                  events: rec.events(),
+                })
+              }
               setPhase('done')
               cb.current.onVerdict?.(v)
             })
@@ -321,6 +335,7 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
 
   function again() {
     setVerdict(null)
+    setDraft(null)
     setPhase('loading')
     setRun((r) => r + 1)
   }
@@ -356,6 +371,7 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
       )}
 
       {verdict && <Result verdict={verdict} />}
+      {draft && <SaveRecording draft={draft} />}
 
       {!session && (phase === 'done' || phase === 'error') && (
         <div className="flex gap-3">
@@ -399,6 +415,33 @@ const VERDICT = {
     'text-amber-500',
   ],
 } as const
+
+/** "Save recording" for collecting real players (demo page only). Only hand points, no video. */
+export function SaveRecording({ draft }: { draft: RecordingDraft }) {
+  const [tag, setTag] = useState(() => localStorage.getItem('oroboros.tag') ?? 'p01')
+  const [saved, setSaved] = useState(false)
+  function save() {
+    localStorage.setItem('oroboros.tag', tag)
+    downloadRecording(draft, tag)
+    setSaved(true)
+  }
+  return (
+    <div className="flex w-full max-w-xs items-center gap-2 text-sm">
+      <input
+        value={tag}
+        onChange={(e) => setTag(e.target.value)}
+        title="Who played — a code like p01, no real names"
+        className="w-20 rounded-full border border-black/10 bg-transparent px-3 py-1.5 font-mono dark:border-white/20"
+      />
+      <button
+        onClick={save}
+        className="flex-1 rounded-full bg-black/5 px-4 py-1.5 font-medium active:scale-95 dark:bg-white/10"
+      >
+        {saved ? 'Saved ✓ (again?)' : 'Save recording ⬇'}
+      </button>
+    </div>
+  )
+}
 
 export function Result({ verdict }: { verdict: Verdict }) {
   const [title, line, color] = VERDICT[verdict.verdict]

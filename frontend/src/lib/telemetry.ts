@@ -34,3 +34,42 @@ export async function requestMotionPermission(): Promise<boolean> {
 
 export const isSecure = () => window.isSecureContext
 export const hasTouch = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0
+
+/**
+ * A recorded game for tuning thresholds on real people (demo page only, never from /play).
+ * Contains hand-point coordinates and game frames — never video. Re-score a folder of these with
+ * `python -m scripts.rescore <folder>` in backend/.
+ */
+export type Recording = {
+  format: 'oroboros-recording/1'
+  tag: string // who played, e.g. "p01" — no real names
+  kind: string // 'tilt-ball' | 'sword'
+  seed: number
+  challenge_id: string
+  player: string // 'hand' | 'pointer' | 'bot' | 'sneaky' | ...
+  recorded_at: string
+  user_agent: string
+  verdict: string
+  human_score: number
+  signals: Record<string, number>
+  events: TelemetryEvent[]
+}
+
+export type RecordingDraft = Omit<Recording, 'format' | 'tag' | 'recorded_at' | 'user_agent'>
+
+export function downloadRecording(draft: RecordingDraft, tag: string) {
+  const clean = tag.trim().replace(/[^\w-]+/g, '_') || 'anon'
+  const rec: Recording = {
+    format: 'oroboros-recording/1',
+    tag: clean,
+    recorded_at: new Date().toISOString(),
+    user_agent: navigator.userAgent,
+    ...draft,
+  }
+  const stamp = rec.recorded_at.replace(/[:.]/g, '-').slice(0, 19)
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(rec)], { type: 'application/json' }))
+  a.download = `oroboros-${rec.kind}-${clean}-${rec.player}-${stamp}.json`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

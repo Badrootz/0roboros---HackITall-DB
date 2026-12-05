@@ -7,8 +7,8 @@ import {
   startHandTracker,
   type HandTracker,
 } from '../../lib/hand'
-import { createRecorder } from '../../lib/telemetry'
-import { Result } from '../tilt-ball/TiltBall'
+import { createRecorder, type RecordingDraft } from '../../lib/telemetry'
+import { Result, SaveRecording } from '../tilt-ball/TiltBall'
 import { makeSwordBot, type SwordBotKind } from './bots'
 import {
   activeDrop,
@@ -55,6 +55,7 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
   const previewRef = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<Phase>('loading')
   const [verdict, setVerdict] = useState<Verdict | null>(null)
+  const [draft, setDraft] = useState<RecordingDraft | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [run, setRun] = useState(0)
@@ -301,7 +302,20 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
             .verify(challenge.id, rec.events(), session)
             .then((v) => {
               if (cancelled) return
-              if (!session) setVerdict(v)
+              if (!session) {
+                setVerdict(v)
+                // demo page only (never in the app flow): keep the raw game for "Save recording"
+                setDraft({
+                  kind: 'sword',
+                  seed: challenge.seed,
+                  challenge_id: challenge.id,
+                  player,
+                  verdict: v.verdict,
+                  human_score: v.human_score,
+                  signals: v.signals,
+                  events: rec.events(),
+                })
+              }
               setPhase('done')
               cb.current.onVerdict?.(v)
             })
@@ -320,6 +334,7 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
 
   function again() {
     setVerdict(null)
+    setDraft(null)
     setPhase('loading')
     setRun((r) => r + 1)
   }
@@ -353,6 +368,7 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
       )}
 
       {verdict && <Result verdict={verdict} />}
+      {draft && <SaveRecording draft={draft} />}
 
       {!session && (phase === 'done' || phase === 'error') && (
         <div className="flex gap-3">

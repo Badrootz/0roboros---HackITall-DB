@@ -23,6 +23,10 @@ frontend/public/models/
 .idea/
 .vscode/
 
+# real players' game recordings (hand points of real people) — share by USB/chat, never commit
+recordings/
+oroboros-*.json
+
 # local
 Claude outputs/
 strip.png

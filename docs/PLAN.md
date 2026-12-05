@@ -84,7 +84,7 @@ One FastAPI app serves API + web pages behind **one public HTTPS URL** (camera i
 3. ✅ Sword with feints (`games/sword/` + `backend/app/scoring/sword.py` + `tests/test_sword.py`, sim: `python -m tests.sim_sword`)
 4. ✅ `/bank`: Lumen Bank, transfer form → create session → QR (`qrcode` npm) → poll → show `shown_as`
 5. ✅ `/judge`: devices, trust parts with reasons, sessions incl. tarpitted (polls every 2 s)
-6. 🟡 Record 10–15 real people at the event (telemetry export) so P1 tunes thresholds on real data
+6. 🔶 Record 10–15 real people at the event — **tool ready**: "Save recording ⬇" on `/` + `backend/scripts/rescore.py` (README → Recording real players). Recording itself still to do
 7. 🟡 **Pitch:** deck, demo script, answers to jury questions (`red-team-captcha` skill), **backup demo video** — start drafting early, not at 9 AM
 
 **P3 — Android app (`mobile/`)** — see `mobile/README.md`
