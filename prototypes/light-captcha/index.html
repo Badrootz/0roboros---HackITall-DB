@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light Captcha 2080</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:#111; color:#fff; font-family:system-ui, sans-serif;
+         display:flex; align-items:center; justify-content:center; }
+  #stage { display:flex; flex-direction:column; align-items:center; gap:14px; padding:16px; text-align:center; max-width:720px; }
+  h1 { margin:0; font-size:26px; }
+  #cmd { font-size:clamp(28px, 6vw, 54px); font-weight:800; min-height:1.2em; }
+  #sub { font-size:17px; opacity:.85; min-height:1.4em; }
+  .cam { position:relative; width:min(360px, 80vw); aspect-ratio:4/3; border-radius:14px; overflow:hidden;
+         box-shadow:0 0 0 4px rgba(0,0,0,.35); background:#000; }
+  .cam video, .cam canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); object-fit:cover; }
+  .timer { width:min(360px, 80vw); height:8px; background:rgba(0,0,0,.3); border-radius:4px; overflow:hidden; }
+  .timer > div { height:100%; width:0; background:currentColor; }
+  button { background:#ff3b5c; color:#fff; border:0; border-radius:10px; padding:12px 22px; font-size:16px; font-weight:700; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  #debug { font:12px ui-monospace, monospace; opacity:.75; min-height:1.2em; }
+  #result { display:none; flex-direction:column; align-items:center; gap:10px; }
+  #result canvas { background:#000; border-radius:8px; width:min(600px, 90vw); }
+  .big { font-size:46px; font-weight:800; }
+  .ok { color:#3ddc84; } .bad { color:#ff5a5a; }
+  table { border-collapse:collapse; font-size:14px; }
+  td { padding:3px 10px; text-align:left; }
+  .legend span { display:inline-block; width:12px; height:3px; vertical-align:middle; margin:0 4px 0 12px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1 id="title">Light Captcha · 2080</h1>
+  <div id="cmd"></div>
+  <div id="sub">Ecranul va pâlpâi în culori aleatorii și vei primi comenzi. Dă luminozitatea ecranului la maxim.</div>
+  <div class="cam"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
+  <div class="timer"><div id="timerBar"></div></div>
+  <button id="startBtn">Pornește camera și verificarea</button>
+  <div id="debug"></div>
+  <div id="result">
+    <div id="verdict"></div>
+    <table id="table"></table>
+    <canvas id="plot" width="600" height="170"></canvas>
+    <div class="legend"><span style="background:#ffd400"></span>culoarea emisă de ecran<span style="background:#00e5ff"></span>culoarea măsurată pe față</div>
+    <button id="againBtn">Din nou</button>
+  </div>
+</div>
+
+<script type="module">
+import { FilesetResolver, GestureRecognizer, FaceLandmarker }
+  from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+// ===== Parametri =====
+const CHALLENGES = [
+  { id: 'Victory',     kind: 'gesture', text: '✌️ Arată semnul păcii' },
+  { id: 'Thumb_Up',    kind: 'gesture', text: '👍 Arată like' },
+  { id: 'Thumb_Down',  kind: 'gesture', text: '👎 Arată dislike' },
+  { id: 'Open_Palm',   kind: 'gesture', text: '✋ Arată palma deschisă' },
+  { id: 'Closed_Fist', kind: 'gesture', text: '✊ Strânge pumnul' },
+  { id: 'Pointing_Up', kind: 'gesture', text: '☝️ Arată cu degetul în sus' },
+  { id: 'ILoveYou',    kind: 'gesture', text: '🤟 Arată semnul rock' },
+  { id: 'raise',       kind: 'raise',   text: '🙋 Ridică mâna deasupra capului' },
+  { id: 'blink',       kind: 'blink',   text: '😉 Clipește de două ori' },
+];
+const N_CHALLENGES = 3;
+const TIMEOUT_MS = 7000;
+const HOLD_FRAMES = 6;             // câte frame-uri consecutive trebuie ținut gestul
+const GESTURE_MIN_SCORE = 0.55;
+const COLORS = [[255,0,0],[0,255,0],[0,0,255],[255,255,0],[255,0,255],[0,255,255]];
+const FLASH_MIN_MS = 300, FLASH_MAX_MS = 800;
+const REFLECT_THRESHOLD = 0.25;    // corelația minimă între culoarea ecranului și culoarea feței
+const SKIN_POINTS = [151, 50, 280];// frunte, obraz stâng, obraz drept (indici Face Mesh)
+
+// ===== DOM =====
+const $ = id => document.getElementById(id);
+const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+const cmd = $('cmd'), sub = $('sub'), timerBar = $('timerBar'), startBtn = $('startBtn'), dbg = $('debug');
+const sampler = document.createElement('canvas'); sampler.width = 160; sampler.height = 120;
+const sctx = sampler.getContext('2d', { willReadFrequently: true });
+
+let gestureRec, faceLm, session = null, lastVT = -1, flashTimer = null, currentColor = null;
+
+// ===== Ecranul colorat =====
+function setColor(c) {
+  currentColor = c;
+  document.body.style.background = c ? `rgb(${c})` : '#111';
+  const lum = c ? 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] : 0;
+  document.body.style.color = lum > 140 ? '#000' : '#fff';
+}
+function startFlashing() {
+  const next = () => {
+    let c; do { c = COLORS[(Math.random() * COLORS.length) | 0]; } while (c === currentColor);
+    setColor(c);
+    flashTimer = setTimeout(next, FLASH_MIN_MS + Math.random() * (FLASH_MAX_MS - FLASH_MIN_MS));
+  };
+  next();
+}
+function stopFlashing() { clearTimeout(flashTimer); setColor(null); }
+
+// ===== Inițializare =====
+async function createTask(Cls, path, extra) {
+  const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  for (const delegate of ['GPU', 'CPU']) {
+    try { return await Cls.createFromOptions(fileset, { baseOptions: { modelAssetPath: path, delegate }, runningMode: 'VIDEO', ...extra }); }
+    catch (e) { if (delegate === 'CPU') throw e; }
+  }
+}
+
+startBtn.addEventListener('click', async () => {
+  startBtn.disabled = true;
+  try {
+    sub.textContent = 'Pornesc camera…';
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+    video.srcObject = stream; await video.play();
+    overlay.width = video.videoWidth; overlay.height = video.videoHeight;
+    sub.textContent = 'Încarc modelele de recunoaștere…';
+    [gestureRec, faceLm] = await Promise.all([
+      createTask(GestureRecognizer, 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', { numHands: 2 }),
+      createTask(FaceLandmarker, 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', { numFaces: 1, outputFaceBlendshapes: true }),
+    ]);
+    startBtn.style.display = 'none';
+    requestAnimationFrame(loop);
+    startSession();
+  } catch (e) {
+    sub.textContent = 'Eroare: ' + e.message;
+    startBtn.disabled = false;
+    console.error(e);
+  }
+});
+$('againBtn').addEventListener('click', startSession);
+
+// ===== Sesiunea =====
+function startSession() {
+  $('result').style.display = 'none';
+  document.querySelector('.cam').style.display = '';
+  document.querySelector('.timer').style.display = '';
+  const pool = [...CHALLENGES].sort(() => Math.random() - 0.5).slice(0, N_CHALLENGES);
+  session = { list: pool.map(c => ({ ...c })), idx: -1, log: [], phase: 'between', results: [] };
+  startFlashing();
+  nextChallenge();
+}
+
+function nextChallenge() {
+  const s = session;
+  s.idx++;
+  if (s.idx >= s.list.length) return finish();
+  const ch = s.list[s.idx];
+  Object.assign(ch, { shownAt: performance.now(), armed: ch.kind === 'blink', hold: 0, firstOk: null, blinks: 0, closed: false });
+  cmd.textContent = ch.text;
+  sub.textContent = `Comanda ${s.idx + 1} din ${s.list.length}`;
+  s.phase = 'challenge';
+}
+
+function endChallenge(ok, now) {
+  const s = session, ch = s.list[s.idx];
+  s.results.push({ text: ch.text, ok, reaction: ok && ch.firstOk ? Math.round(ch.firstOk - ch.shownAt) : null });
+  s.phase = 'between';
+  cmd.textContent = ok ? '✓' : '✗ Timp expirat';
+  timerBar.style.width = '0';
+  setTimeout(nextChallenge, 900);
+}
+
+// ===== Bucla de procesare a camerei =====
+function loop() {
+  if (video.readyState >= 2 && video.currentTime !== lastVT) {
+    lastVT = video.currentTime;
+    const now = performance.now();
+    const g = gestureRec.recognizeForVideo(video, now);
+    const f = faceLm.detectForVideo(video, now);
+    const skin = sampleSkin(f);
+    draw(g, f);
+
+    const top = g.gestures?.map(a => a[0]).filter(Boolean).map(x => `${x.categoryName} ${x.score.toFixed(2)}`).join(', ');
+    dbg.textContent = `față: ${f.faceLandmarks?.length ? 'da' : 'NU'} · gesturi: ${top || '-'}`;
+
+    if (session && session.phase !== 'done') {
+      if (skin && currentColor) session.log.push({ t: now, e: currentColor, f: skin });
+      if (session.phase === 'challenge') evalChallenge(g, f, now);
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+function blend(f, name) {
+  return f.faceBlendshapes?.[0]?.categories.find(c => c.categoryName === name)?.score ?? 0;
+}
+
+function evalChallenge(g, f, now) {
+  const ch = session.list[session.idx];
+  let ok = false;
+  if (ch.kind === 'gesture') {
+    ok = (g.gestures || []).some(a => a[0] && a[0].categoryName === ch.id && a[0].score >= GESTURE_MIN_SCORE);
+  } else if (ch.kind === 'raise') {
+    const face = f.faceLandmarks?.[0];
+    if (face && g.landmarks?.length) {
+      const foreheadY = face[10].y;
+      ok = g.landmarks.some(h => h[0].y < foreheadY && h[12].y < foreheadY);   // încheietura și degetul mijlociu deasupra frunții
+    }
+  } else if (ch.kind === 'blink') {
+    const v = (blend(f, 'eyeBlinkLeft') + blend(f, 'eyeBlinkRight')) / 2;
+    if (!ch.closed && v > 0.5) { ch.closed = true; if (!ch.firstOk) ch.firstOk = now; }
+    else if (ch.closed && v < 0.25) { ch.closed = false; ch.blinks++; }
+    ok = ch.blinks >= 2;
+  }
+
+  // gestul nu are voie să fie deja făcut când apare comanda (anti-replay)
+  if (!ch.armed) { if (!ok) ch.armed = true; ok = false; }
+
+  if (ch.kind === 'blink') {
+    if (ok) return endChallenge(true, now);
+  } else if (ok) {
+    if (!ch.firstOk) ch.firstOk = now;
+    if (++ch.hold >= HOLD_FRAMES) return endChallenge(true, now);
+  } else { ch.hold = 0; if (ch.kind !== 'blink') ch.firstOk = null; }
+
+  const elapsed = now - ch.shownAt;
+  timerBar.style.width = Math.min(100, 100 * elapsed / TIMEOUT_MS) + '%';
+  if (elapsed > TIMEOUT_MS) endChallenge(false, now);
+}
+
+// ===== Măsurarea culorii pielii (reflexia ecranului) =====
+function sampleSkin(f) {
+  const lm = f.faceLandmarks?.[0];
+  if (!lm) return null;
+  const W = sampler.width, H = sampler.height;
+  sctx.drawImage(video, 0, 0, W, H);
+  const data = sctx.getImageData(0, 0, W, H).data;
+  const faceW = Math.abs(lm[454].x - lm[234].x) * W;
+  const half = Math.max(2, Math.round(faceW * 0.07));
+  let r = 0, g = 0, b = 0, n = 0;
+  for (const idx of SKIN_POINTS) {
+    const cx = Math.round(lm[idx].x * W), cy = Math.round(lm[idx].y * H);
+    for (let y = cy - half; y <= cy + half; y++) for (let x = cx - half; x <= cx + half; x++) {
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const i = (y * W + x) * 4; r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+    }
+  }
+  return n ? [r / n, g / n, b / n] : null;
+}
+
+function draw(g, f) {
+  const W = overlay.width, H = overlay.height;
+  octx.clearRect(0, 0, W, H);
+  const lm = f.faceLandmarks?.[0];
+  if (lm) {
+    const half = Math.abs(lm[454].x - lm[234].x) * W * 0.07;
+    octx.strokeStyle = '#ffd400'; octx.lineWidth = 2;
+    for (const idx of SKIN_POINTS) octx.strokeRect(lm[idx].x * W - half, lm[idx].y * H - half, half * 2, half * 2);
+  }
+  for (const hand of g.landmarks || []) for (const p of hand) {
+    octx.beginPath(); octx.arc(p.x * W, p.y * H, 4, 0, Math.PI * 2);
+    octx.fillStyle = '#fff'; octx.fill(); octx.strokeStyle = '#000'; octx.lineWidth = 1.5; octx.stroke();
+  }
+}
+
+// ===== Analiza reflexiei =====
+const chroma = c => { const s = c[0] + c[1] + c[2] || 1; return [c[0] / s, c[1] / s, c[2] / s]; };
+
+function highpass(arr, win = 15) {      // scoade deriva lentă (balansul de alb automat al camerei)
+  const n = arr.length;
+  return arr.map((v, i) => {
+    let s0 = 0, s1 = 0, s2 = 0, c = 0;
+    for (let j = Math.max(0, i - win); j <= Math.min(n - 1, i + win); j++) { s0 += arr[j][0]; s1 += arr[j][1]; s2 += arr[j][2]; c++; }
+    return [v[0] - s0 / c, v[1] - s1 / c, v[2] - s2 / c];
+  });
+}
+
+function pearson(a, b) {
+  const n = a.length; if (n < 3) return 0;
+  let ma = 0, mb = 0; for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; } ma /= n; mb /= n;
+  let num = 0, da = 0, db = 0;
+  for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; num += x * y; da += x * x; db += y * y; }
+  return da && db ? num / Math.sqrt(da * db) : 0;
+}
+
+function analyzeReflection(log) {
+  if (log.length < 40) return { corr: 0, lagMs: 0 };
+  const e = highpass(log.map(r => chroma(r.e))), f = highpass(log.map(r => chroma(r.f)));
+  const frameMs = (log[log.length - 1].t - log[0].t) / (log.length - 1);
+  let best = { corr: -1, L: 0, ch: 0 };
+  for (let L = 0; L <= 15; L++) {            // camera are întârziere: căutăm decalajul optim
+    const n = log.length - L;
+    let sum = 0, bestCh = 0, bestChCorr = -1;
+    for (let k = 0; k < 3; k++) {
+      const c = pearson(e.slice(0, n).map(v => v[k]), f.slice(L, L + n).map(v => v[k]));
+      sum += c; if (c > bestChCorr) { bestChCorr = c; bestCh = k; }
+    }
+    if (sum / 3 > best.corr) best = { corr: sum / 3, L, ch: bestCh };
+  }
+  return { corr: best.corr, lagMs: Math.round(best.L * frameMs), L: best.L, ch: best.ch, e, f };
+}
+
+function plot(a) {
+  const cv = $('plot'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  if (!a.e) return;
+  const n = a.e.length - a.L;
+  const z = arr => { const m = arr.reduce((s, v) => s + v, 0) / arr.length; const sd = Math.sqrt(arr.reduce((s, v) => s + (v - m) ** 2, 0) / arr.length) || 1; return arr.map(v => (v - m) / sd); };
+  const es = z(a.e.slice(0, n).map(v => v[a.ch])), fs = z(a.f.slice(a.L, a.L + n).map(v => v[a.ch]));
+  const line = (arr, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+    arr.forEach((v, i) => { const x = i / (arr.length - 1) * W, y = H / 2 - v * H / 7; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+  };
+  line(es, '#ffd400'); line(fs, '#00e5ff');
+}
+
+function finish() {
+  const s = session;
+  s.phase = 'done';
+  stopFlashing();
+  cmd.textContent = ''; sub.textContent = '';
+  document.querySelector('.cam').style.display = 'none';
+  document.querySelector('.timer').style.display = 'none';
+
+  const a = analyzeReflection(s.log);
+  const gesturesOk = s.results.every(r => r.ok);
+  const reflectOk = a.corr >= REFLECT_THRESHOLD;
+  const human = gesturesOk && reflectOk;
+  $('verdict').innerHTML = human
+    ? '<div class="big ok">✓ Om real</div>'
+    : `<div class="big bad">✗ Respins</div>${!reflectOk ? 'Fața nu reflectă lumina ecranului (video fals sau prea multă lumină în cameră?)' : 'Nu au fost îndeplinite toate comenzile'}`;
+  $('table').innerHTML = s.results.map(r =>
+    `<tr><td>${r.text}</td><td class="${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓' : '✗'}</td><td>${r.reaction != null ? 'reacție ' + r.reaction + ' ms' : ''}</td></tr>`).join('') +
+    `<tr><td>💡 Reflexia luminii pe față</td><td class="${reflectOk ? 'ok' : 'bad'}">${reflectOk ? '✓' : '✗'}</td><td>corelație ${a.corr.toFixed(2)} (minim ${REFLECT_THRESHOLD}) · întârziere cameră ${a.lagMs} ms</td></tr>`;
+  $('result').style.display = 'flex';
+  plot(a);
+}
+</script>
+</body>
+</html>
