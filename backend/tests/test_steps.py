@@ -1,12 +1,12 @@
 """Pedometer steps in the location summary: optional, stored, a small bonus in `routine`."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text
 from sqlmodel import Session, SQLModel, select
 
-from app.db import LocationDay, _add_missing_columns, engine
+from app.db import LocationDay, _add_missing_columns, engine, now
 from app.main import app
 from app.trust.engine import _routine
 from app.db import Device
@@ -23,7 +23,7 @@ def register():
 
 
 def day(i: int) -> str:
-    return (date.today() - timedelta(days=i)).isoformat()
+    return (now().date() - timedelta(days=i)).isoformat()  # same clock as the engine (UTC)
 
 
 def send(headers, i, **extra):
