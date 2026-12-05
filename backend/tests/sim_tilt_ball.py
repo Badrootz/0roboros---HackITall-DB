@@ -10,7 +10,8 @@ import random
 from app.models import Challenge, TelemetryEvent
 from app.scoring.tilt_ball import gust_schedule
 
-ACCEL, FRICTION, GUST_ACCEL, BALL_R, SPRING = 2.2, 2.5, 2.0, 0.06, 0.8  # SPRING = world.ts
+ACCEL, FRICTION, GUST_ACCEL, BALL_R = 2.2, 2.5, 2.0, 0.06
+ROPE_LEN, ROPE_K = 0.3, 3  # = world.ts ropeForce
 KP, KD = 3.0, 1.0
 
 
@@ -87,7 +88,7 @@ PLAYERS = {
 def simulate(
     seed: int, player: str, rng_seed: int = 0, magnet: bool = True
 ) -> list[TelemetryEvent]:
-    """magnet=True: controller outputs a cursor that pulls the ball (camera/mouse).
+    """magnet=True: controller outputs a cursor tied to the ball by a rope (camera/mouse).
     magnet=False: controller output is the tilt itself (phone)."""
     rng = random.Random(rng_seed)
     gusts, duration = gust_schedule(seed)
@@ -100,8 +101,11 @@ def simulate(
         dt = min(dt_ms / 1000, 0.05)
         ux, uy = ctrl(hist, t)
         fx, fy = ux, uy
-        if magnet:
-            fx, fy = SPRING * (ux - x), SPRING * (uy - y)
+        if magnet:  # rope: pulls only while taut (ball farther than ROPE_LEN from the cursor)
+            dx, dy = ux - x, uy - y
+            d = math.hypot(dx, dy)
+            k = ROPE_K * (d - ROPE_LEN) / d if d > ROPE_LEN else 0.0
+            fx, fy = k * dx, k * dy
             m = math.hypot(fx, fy)
             if m > 1:
                 fx, fy = fx / m, fy / m

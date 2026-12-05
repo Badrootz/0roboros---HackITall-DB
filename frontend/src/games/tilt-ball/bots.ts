@@ -1,6 +1,6 @@
 // In-browser attackers for the demo. They cheat on purpose (read the game state directly),
 // so the only way to catch them is HOW they control the ball.
-// They output a cursor position (magnet control), like the camera/mouse player does.
+// They output a cursor position (rope control), like the camera/mouse player does.
 import type { State } from './world'
 
 export type BotKind = 'bot' | 'sneaky'

@@ -137,7 +137,7 @@ two buttons under the QR pretend a human phone or a bot scanned it — the bot i
 `/judge?mock` in another tab shows the truth.
 
 On `/`:
-- **Prove you're human ✋** → allow the camera, raise one hand. A blue ring follows your hand and pulls the ball like a weak magnet; wind pushes the ball, you pull against it. Video never leaves the browser.
+- **Prove you're human ✋** → allow the camera, raise one hand. A blue ring follows your hand and is tied to the ball by a string (it only pulls when taut); wind pushes the ball away, you pull it back. Video never leaves the browser.
 - **Bots:** *Watch a bot try* → `Bot`. *Sneaky bot* (fake 250 ms delay + jitter) → `Bot`.
 - Score = reaction delay to gusts, how uneven it is, hand-like vs. jittery motion, corrections, exploring at the start, environment checks.
 - `?dev` in the URL shows the old mouse / phone-tilt modes.

@@ -7,12 +7,13 @@ export const GUST_ACCEL = 2.0 // < ACCEL so a gust can always be countered
 export const TARGET_R = 0.22
 export const BALL_R = 0.06
 export const GUST_COUNT = 7 // was 5: more chances to see a reaction (game ~21 s instead of ~16 s)
-// "Magnet" control (camera / mouse): the hand is a cursor that pulls the ball like a spring.
-// Strong enough to feel direct, too weak to hold the ball against a gust on its own —
-// the player has to move the cursor against the wind.
-// 0.8 (was 1.5): at 1.5 a hand held still kept the ball on target ~80% of the time, so players
-// stopped reacting to gusts and scored "unsure". Keep in sync with backend/tests/sim_tilt_ball.py.
-export const SPRING = 0.8
+// "Rope" control (camera / mouse): the hand is a cursor tied to the ball by a string. Slack string
+// = no pull, the ball stays where the wind left it; only a taut string (ball farther than ROPE_LEN
+// from the cursor) pulls it. So a hand held still loses the ball and the player has to pull it back
+// (was a magnet that always pulled: a still hand kept the ball ~60-80% on target -> "unsure").
+// Keep in sync with backend/tests/sim_tilt_ball.py.
+export const ROPE_LEN = 0.3 // arena radius = 1
+export const ROPE_K = 3 // pull per unit of stretch beyond ROPE_LEN (capped at full force)
 
 export type Gust = { t: number; angle: number; dur: number } // t, dur in ms since start
 
@@ -65,12 +66,23 @@ export function step(s: State, ux: number, uy: number, gx: number, gy: number, d
   }
 }
 
-/** Spring pull from cursor (cx, cy) to the ball, as a control value in [-1, 1] for step(). */
-export function magnetForce(cx: number, cy: number, s: State): [number, number] {
-  const fx = SPRING * (cx - s.x)
-  const fy = SPRING * (cy - s.y)
+/** Rope pull from cursor (cx, cy) on the ball, as a control value in [-1, 1] for step().
+ *  Zero while the rope is slack (ball within ROPE_LEN of the cursor). */
+export function ropeForce(cx: number, cy: number, s: State): [number, number] {
+  const dx = cx - s.x
+  const dy = cy - s.y
+  const d = Math.hypot(dx, dy)
+  if (d <= ROPE_LEN) return [0, 0]
+  const k = (ROPE_K * (d - ROPE_LEN)) / d
+  const fx = k * dx
+  const fy = k * dy
   const m = Math.hypot(fx, fy)
   return m > 1 ? [fx / m, fy / m] : [fx, fy]
+}
+
+/** Is the rope taut (pulling)? For drawing. */
+export function ropeTaut(cx: number, cy: number, s: State): boolean {
+  return Math.hypot(cx - s.x, cy - s.y) > ROPE_LEN
 }
 
 export function gustAt(gusts: Gust[], tMs: number): [number, number] {

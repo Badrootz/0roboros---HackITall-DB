@@ -15,7 +15,8 @@ import {
   TARGET_R,
   gustAt,
   gustSchedule,
-  magnetForce,
+  ropeForce,
+  ropeTaut,
   step,
   type Gust,
   type State,
@@ -26,7 +27,7 @@ type Phase = 'loading' | 'practice' | 'countdown' | 'playing' | 'scoring' | 'don
 
 const COUNTDOWN_MS = 2500
 // Camera players first pull the ball into these two spots (no wind, nothing recorded or scored),
-// so a first-timer learns the magnet before the real game starts.
+// so a first-timer learns the string before the real game starts.
 const PRACTICE: [number, number][] = [
   [-0.45, 0],
   [0.45, 0],
@@ -36,10 +37,10 @@ const clamp = (v: number) => Math.max(-1, Math.min(1, v))
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 
 const HINT: Record<Player, string> = {
-  hand: 'Raise one hand. The ring cursor follows it and pulls the ball like a magnet — when the wind blows, pull against it. Video stays on your device.',
+  hand: 'Raise one hand. The ring cursor follows it and is tied to the ball by a string — when the wind blows the ball away, pull it back. Video stays on your device.',
   tilt: 'Hold your phone the way that feels level — that is "neutral". Tilt to roll the ball.',
   pointer:
-    'The ring cursor follows your mouse and pulls the ball like a magnet — when the wind blows, pull against it.',
+    'The ring cursor follows your mouse and is tied to the ball by a string — when the wind blows the ball away, pull it back.',
   bot: 'A perfect bot is playing (reacts on the very next frame).',
   sneaky: 'A sneaky bot is playing (adds a 250 ms delay + random jitter to look human).',
 }
@@ -123,7 +124,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
       cleanups.push(() => window.removeEventListener('pointermove', onMove))
     }
     const bot = player === 'bot' || player === 'sneaky' ? makeBot(player) : null
-    // Phone tilt: input IS the force. Everything else: input is a cursor that pulls the ball.
+    // Phone tilt: input IS the force. Everything else: input is a cursor tied to the ball by a string.
     const magnet = player !== 'tilt'
 
     // ---- drawing -----------------------------------------------------------
@@ -201,16 +202,19 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
         ctx.stroke()
       }
 
-      // magnet cursor + its pull on the ball
+      // cursor + the string to the ball (faint and dashed while slack, solid while it pulls)
       if (magnet) {
         const kx = c + input.ux * R
         const ky = c + input.uy * R
+        const taut = ropeTaut(input.ux, input.uy, s)
         ctx.beginPath()
         ctx.moveTo(kx, ky)
         ctx.lineTo(c + s.x * R, c + s.y * R)
-        ctx.strokeStyle = 'rgba(10,132,255,0.35)'
-        ctx.lineWidth = 2
+        ctx.setLineDash(taut ? [] : [4, 6])
+        ctx.strokeStyle = taut ? 'rgba(10,132,255,0.85)' : 'rgba(10,132,255,0.3)'
+        ctx.lineWidth = taut ? 2.5 : 1.5
         ctx.stroke()
+        ctx.setLineDash([])
         circle(kx, ky, BALL_R * R * 1.6)
         ctx.strokeStyle = '#0a84ff'
         ctx.lineWidth = 2.5
@@ -288,7 +292,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
               // practice: free movement, no wind, nothing recorded
               const dt = Math.min((now - last) / 1000, 0.05)
               last = now
-              if (palm) step(s, ...magnetForce(input.ux, input.uy, s), 0, 0, dt)
+              if (palm) step(s, ...ropeForce(input.ux, input.uy, s), 0, 0, dt)
               const [px, py] = PRACTICE[practice]
               if (Math.hypot(s.x - px, s.y - py) < PRACTICE_HIT) practice++
               if (practice === PRACTICE.length) {
@@ -328,7 +332,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
           if (bot) [input.ux, input.uy] = bot(s, t)
           // (camera: input was set from the hand above; if the hand is lost the cursor just stays put)
           const [gx, gy] = gustAt(gusts, t)
-          const [fx, fy] = magnet ? magnetForce(input.ux, input.uy, s) : [input.ux, input.uy]
+          const [fx, fy] = magnet ? ropeForce(input.ux, input.uy, s) : [input.ux, input.uy]
           step(s, fx, fy, gx, gy, dt)
           rec.record('frame', { bx: r3(s.x), by: r3(s.y), ux: r3(input.ux), uy: r3(input.uy) }, t)
 
@@ -428,7 +432,7 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
                   : phase === 'practice'
                     ? 'Practice (no wind yet): the blue ring follows your hand and pulls the ball. Pull the ball into the dashed circle — left, then right.'
                     : phase === 'countdown' && player === 'hand'
-                      ? 'Show one hand to the camera. The blue ring follows it and pulls the ball like a magnet. When the wind blows, pull against it.'
+                      ? 'Show one hand to the camera. The blue ring follows it and is tied to the ball by a string. When the wind blows the ball away, pull it back.'
                       : HINT[player]}
         </p>
       )}

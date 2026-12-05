@@ -12,7 +12,7 @@
   (`cd backend && .venv/bin/python -m tests.sim_tilt_ball`). **Thresholds are untested on real people.**
 
 - **camera hand control** (`frontend/src/lib/hand.ts`): MediaPipe Hand Landmarker on device. Palm =
-  a cursor that pulls the ball like a weak magnet (joystick/tilt felt chaotic in testing). Model preloads on page open. Camera is the only input (no fallback). Raw 21-point
+  a cursor tied to the ball by a string (pulls only when taut; was a weak magnet until 12-06) (joystick/tilt felt chaotic in testing). Model preloads on page open. Camera is the only input (no fallback). Raw 21-point
   landmarks are recorded as `hand` telemetry but **not scored yet** (finger tremor etc. = next step).
   Env checks: webdriver, software GPU, virtual camera → score × 0.3.
 

@@ -28,6 +28,7 @@ Short log, newest on top. Anything here can be reversed — just add a new line 
 | 12-05 | Bluetooth timeboxed to 20:00, else QR vouch | one Android phone, iOS BLE advertising too limited |
 | 12-05 | Demo bank is fictional ("Lumen Bank") | no real bank branding |
 | 12-05 | Magnet control (hand/mouse = cursor pulling the ball), phone tilt unchanged | joystick-style hand control was chaotic & unintuitive in first tests |
+| 12-06 | Magnet → rope control (pulls only when the string is taut, length 0.3), 7 gusts, reaction threshold 0.10 | a hand held still kept the ball on target with the magnet, so players stopped reacting and scored "unsure"; sim: still hand on target 0.80 → 0.41, players 0.93 |
 | 12-05 | Camera hand control is the only input; mouse/tilt only behind `?dev` | a fallback = the attacker's way in; camera exists on laptops and phones |
 | 12-05 | Hand tracking runs on device, only landmarks sent | privacy (bank, GDPR) |
 | 12-05 | Scoring v2: + smoothness (veto), corrections, exploration | sneaky bot looked human on delay alone |

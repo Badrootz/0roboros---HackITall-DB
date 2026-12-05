@@ -24,7 +24,7 @@ If the repo layout differs from below, follow the repo and update this file.
 - On finish: `api.verify(challenge.id, rec.events())` and show the verdict + top `signals`.
 - Register it so `/play` can run it (the Android app opens `/play?session=…` in a WebView and the backend's
   `claim` response says which `challenge_kind` to play) — see `docs/API.md` for the WebView messages.
-- Input is the **camera hand cursor** (`lib/hand.ts`, magnet control like tilt-ball). Mouse/tilt only behind `?dev`.
+- Input is the **camera hand cursor** (`lib/hand.ts`, rope control like tilt-ball). Mouse/tilt only behind `?dev`.
 
 ## 3. Backend — `backend/app/scoring/<kind>.py`
 - `def score_<kind>(challenge, telemetry) -> dict[str, float]` returning `human_score` (0..1) plus named signals.
