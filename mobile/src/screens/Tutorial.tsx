@@ -8,6 +8,7 @@ import { Button, Card, colors, ErrorText, Screen, Title } from '../ui'
 const KIND_TEXT: Record<ChallengeKind, string> = {
   'tilt-ball': 'Guide a ball with your hand in front of the camera.',
   sword: 'Swipe through targets with your hand in front of the camera.',
+  rune: 'Raise your index finger and trace the glowing rune in the air.',
 }
 
 export default function Tutorial({

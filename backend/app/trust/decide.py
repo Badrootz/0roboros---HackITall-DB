@@ -29,8 +29,8 @@ def band(score: int) -> str:
 
 
 def next_kind(db: Session, device: Device) -> str:
-    """Alternate games (tutorial: tilt-ball, sword, tilt-ball) so one script does not fit all."""
-    kinds = ["tilt-ball", "sword"] if "sword" in SCORERS else ["tilt-ball"]
+    """Rotate games (tutorial: tilt-ball, sword, rune) so one script does not fit all."""
+    kinds = [k for k in ("tilt-ball", "sword", "rune") if k in SCORERS]
     return kinds[games_played(db, device) % len(kinds)]
 
 

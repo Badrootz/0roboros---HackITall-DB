@@ -228,3 +228,19 @@ def test_unsure_last_verdict_means_play_again():
     claim = client.post(f"/api/sessions/{sid}/claim", headers=auth).json()
     assert claim["decision"] in ("challenge", "step_up") and claim["challenge_kind"]
     assert status(sid) == {"shown_as": "pending"} and real_status(sid) == "claimed"
+
+
+def test_third_game_is_rune_in_a_session():
+    """Q20: rotation tilt-ball -> sword -> rune; a claimed session hands out rune and serves it."""
+    device_id, auth = register("rune phone")
+    with Session(engine) as db:
+        for kind in ("tilt-ball", "sword"):
+            db.add(GameResult(device_id=device_id, kind=kind, human_score=0.9, verdict="human", signals={}))
+        db.commit()
+    sid = new_session()
+    claim = client.post(f"/api/sessions/{sid}/claim", headers=auth).json()
+    assert claim == {"decision": "challenge", "challenge_kind": "rune"}
+    c = client.get(f"/api/challenge?session={sid}", headers=auth).json()
+    assert c["kind"] == "rune"
+    body = {"challenge_id": c["id"], "session_id": sid, "telemetry": []}
+    assert client.post("/api/verify", json=body, headers=auth).json() == {"ok": True}

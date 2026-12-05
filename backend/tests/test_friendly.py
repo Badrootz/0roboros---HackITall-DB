@@ -70,7 +70,7 @@ def test_onboarding_progress_endpoint():
         "next_kind": "tilt-ball",
     }
 
-    expected_next = ["sword", "tilt-ball", None]
+    expected_next = ["sword", "rune", None]
     for i in range(3):  # tutorial games: no session, but with the device token
         kind = client.get(url, headers=auth).json()["next_kind"]
         c = client.get(f"/api/challenge?kind={kind}").json()
@@ -88,7 +88,7 @@ def test_unsure_in_tutorial_does_not_count_but_later_it_does():
         _game(db, d, "human", 0.9, minutes_ago=20)
         value, reason = trust_for(db, d)[1]["games"]
         assert value == 0.9 and "tutorial" in reason
-        assert decide(db, d) == ("challenge", "tilt-ball")  # still in the tutorial (2 of 3)
+        assert decide(db, d) == ("challenge", "rune")  # still in the tutorial (2 of 3) -> 3rd game
 
         _game(db, d, "human", 0.9, minutes_ago=10)
         _game(db, d, "unsure", 0.5, minutes_ago=5)  # 4th game: tutorial is over → counts
@@ -148,7 +148,7 @@ def test_one_shaky_bot_verdict_means_play_again_not_tarpit():
         d = _trusted(db)
         _game(db, d, "bot", 0.25, minutes_ago=1)
         decision, kind = decide(db, d)
-        assert decision == "step_up" and kind in ("tilt-ball", "sword")
+        assert decision == "step_up" and kind in ("tilt-ball", "sword", "rune")
         assert "penalties" not in trust_for(db, d)[1]["env"][1]
 
 

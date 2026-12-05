@@ -32,7 +32,7 @@ each time, as before. Honest limit: a script can invent hardware_ids — real pr
 | ✅ `GET /api/devices/me/onboarding` (device) | → `{"games_done": 1, "games_needed": 3, "done": false, "next_kind": "sword"}` (`next_kind` null once done). Tutorial progress only — never the trust score |
 
 ### Onboarding (tutorial) — backend ✅ · web 🟡 · app ✅
-A new device plays **3 short games** (tilt-ball, sword, tilt-ball) right after registering, presented as
+A new device plays **3 short games** (tilt-ball, sword, rune) right after registering, presented as
 "learn how 0roboros works", not as a test. They are normal games **without a session**: `GET /api/challenge?kind={next_kind}`
 then `POST /api/verify` with the device Bearer and no `session_id` → stored for the device.
 - app (P3): after register, loop `GET /api/devices/me/onboarding` → open WebView `/play?onboarding=1&kind={next_kind}` until `done`.
@@ -58,7 +58,7 @@ never answers `tarpit` (a sure bot gets a normal-looking decoy game), verify in 
 |---|---|
 | ✅ `POST /api/sessions` | `{"site": "lumen-bank", "action": "transfer", "amount": 500}` → `{"session_id": "s_…", "qr_url": "oroboros://verify/s_…", "expires_at": "…"}` |
 | ✅ `GET /api/sessions/{id}` (public) | → `{"shown_as": "pending" \| "success" \| "denied"}` — **no `status`** (a tarpit is `"success"` here) |
-| ✅ `POST /api/sessions/{id}/claim` (device) | → `{"decision": "allow" \| "challenge" \| "step_up", "challenge_kind": "tilt-ball" \| "sword" \| null}` — **never `"tarpit"`** |
+| ✅ `POST /api/sessions/{id}/claim` (device) | → `{"decision": "allow" \| "challenge" \| "step_up", "challenge_kind": "tilt-ball" \| "sword" \| "rune" \| null}` — **never `"tarpit"`** |
 | ✅ `POST /api/siteverify` (site server) | header `Authorization: Bearer <site_secret>`, body `{"session_id"}` → `{"status": "allowed" \| "denied" \| "tarpit" \| "pending", "decided_at": "…" \| null, "action", "amount"}`. No/unknown key → `401`; key of another site → `403`. Never the trust score |
 
 - **Web side is ready** and calls exactly these shapes: `/bank` (create + poll every 1.5 s), `/play` (challenge
@@ -79,13 +79,13 @@ never answers `tarpit` (a sure bot gets a normal-looking decoy game), verify in 
 ## Games
 | | |
 |---|---|
-| ✅ `GET /api/challenge?kind=tilt-ball` (or `kind=sword`) | → `{"id", "kind", "seed", "expires_at"}` · ✅ `&session={id}` (session must be `claimed`; kind defaults to its `challenge_kind`; **needs the claiming device's Bearer**) |
+| ✅ `GET /api/challenge?kind=tilt-ball` (or `kind=sword`, `kind=rune`) | → `{"id", "kind", "seed", "expires_at"}` · ✅ `&session={id}` (session must be `claimed`; kind defaults to its `challenge_kind`; **needs the claiming device's Bearer**) |
 | ✅ `POST /api/verify` | `{"challenge_id", "telemetry": [{"t", "type", "data"}]}` → `{"challenge_id", "human_score", "verdict", "signals"}` **only without a session** (web demo `/`). With a session (`"session_id"` or a challenge issued for one) → **`{"ok": true}` only**; result stored for the device; session → `allowed` (human) / `denied` (unsure, or a bot verdict we're not sure of) / `tarpit` (**sure** bot or decoy) |
 
 Telemetry event types: see the `telemetry-format` skill.
 
 ### WebView ↔ app messages (P2 ↔ P3) — ✅ web side done (`frontend/src/pages/Play.tsx`)
-`/play?session={id}&kind={challenge_kind}` runs that game (`tilt-ball` or `sword`; missing/unknown → `tilt-ball`), then calls
+`/play?session={id}&kind={challenge_kind}` runs that game (`tilt-ball`, `sword` or `rune`; missing/unknown → `tilt-ball`), then calls
 `window.ReactNativeWebView?.postMessage(JSON.stringify({"type": "done", "session_id": …}))` — **no `verdict`** (verify in a session
 no longer returns one; ✅ web uses `api.verifySession`). In onboarding (`?onboarding=1`): `{"type": "done"}` only.
 The app closes the WebView on `done`. On error: `{"type": "error", "message": …}`.
@@ -143,7 +143,7 @@ session `denied`, next claim `step_up`.
 
 So **only a sure bot is ever tarpitted** — low trust alone (new or clumsy human) means "play again".
 The `games` part is halved when the last game is older than 7 days (trust fades if you stop showing up).
-`challenge_kind` alternates `tilt-ball` / `sword` by number of games played.
+`challenge_kind` rotates `tilt-ball` → `sword` → `rune` by number of games played (✅ rune since Q20).
 
 ## Demo bank server (Lumen Bank, fictional) — what a real site's backend does
 | | |
