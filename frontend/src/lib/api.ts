@@ -50,7 +50,7 @@ export type BankTransfer = {
 
 // ---- devices (the app does this; the web "phone" at /phone too, for tests) -------
 
-export type DeviceCreated = { device_id: string; device_token: string }
+export type DeviceCreated = { device_id: string; device_token: string; relinked?: boolean }
 /** Tutorial progress (3 games after registering). Never the trust score. */
 export type Onboarding = {
   games_done: number

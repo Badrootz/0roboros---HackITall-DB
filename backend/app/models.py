@@ -38,11 +38,14 @@ class Verdict(BaseModel):
 class DeviceCreate(BaseModel):
     platform: str = "android"
     model: str = ""
+    # optional: sha256(ANDROID_ID + app salt), hex, computed on the phone. Same phone -> same device_id
+    hardware_id: str | None = Field(default=None, min_length=16, max_length=128)
 
 
 class DeviceCreated(BaseModel):
     device_id: str
     device_token: str  # shown once; the app keeps it in SecureStore
+    relinked: bool = False  # true = known hardware_id: same device + history, new token, old token dead
 
 
 class SessionCreate(BaseModel):

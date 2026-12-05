@@ -6,8 +6,16 @@
 import { API_URL, MOCK } from './config'
 
 // ---- Devices ----
-export type DeviceRegistration = { platform: 'android'; model: string }
-export type DeviceCredentials = { device_id: string; device_token: string }
+export type DeviceRegistration = {
+  platform: 'android'
+  model: string
+  hardware_id?: string // sha256(ANDROID_ID + app salt), hex; same phone after reinstall -> same device
+}
+export type DeviceCredentials = {
+  device_id: string
+  device_token: string
+  relinked?: boolean // true = known phone: same device + history, new token
+}
 
 /** Tutorial progress (3 games right after registering). Never the trust score. */
 export type Onboarding = {

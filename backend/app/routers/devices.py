@@ -1,7 +1,10 @@
+import hashlib
+import hmac
+import os
 import secrets
 
 from fastapi import APIRouter, Depends
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from ..auth import current_device, hash_token, new_token
 from ..db import Device, get_db
@@ -12,14 +15,32 @@ from ..trust.engine import ONBOARDING_GAMES, games_played
 router = APIRouter(prefix="/api", tags=["devices"])
 
 
+HARDWARE_SECRET = os.environ.get("OROBOROS_HARDWARE_SECRET", "dev-only-hardware-secret")
+
+
+def hardware_hash(hardware_id: str) -> str:
+    """Hashed again on the server (keyed), so the DB never holds what the phone sends."""
+    return hmac.new(HARDWARE_SECRET.encode(), hardware_id.encode(), hashlib.sha256).hexdigest()
+
+
 @router.post("/devices", response_model=DeviceCreated)
 def register_device(req: DeviceCreate, db: Session = Depends(get_db)) -> DeviceCreated:
     token = new_token()
+    hw = hardware_hash(req.hardware_id) if req.hardware_id else None
+    known = hw and db.exec(select(Device).where(Device.hardware_hash == hw)).first()
+    if known:
+        # reinstall of the same phone: keep device_id + history, rotate the token (old one -> 401).
+        # One hardware_id = one device, so a farm can't mint fresh devices from one phone.
+        known.token_hash = hash_token(token)
+        db.add(known)
+        db.commit()
+        return DeviceCreated(device_id=known.id, device_token=token, relinked=True)
     device = Device(
         id="d_" + secrets.token_urlsafe(9),
         token_hash=hash_token(token),
         platform=req.platform,
         model=req.model,
+        hardware_hash=hw,
     )
     db.add(device)
     db.commit()
