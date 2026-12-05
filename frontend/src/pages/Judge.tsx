@@ -19,6 +19,8 @@ const PART_LABEL: Record<string, string> = {
   routine: 'Daily routine',
   people: 'People met',
   device: 'Device',
+  consistency: 'Consistency',
+  env: 'Clean environment',
 }
 
 const barColor = (v: number) =>
