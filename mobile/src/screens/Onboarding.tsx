@@ -6,7 +6,7 @@ import { Text, View } from 'react-native'
 import type { DeviceCredentials } from '../api'
 import { registerDevice } from '../device'
 import { requestLocationPermissions, startTracking } from '../location'
-import { Button, Card, colors, ErrorText, Screen, Title } from '../ui'
+import { Brand, Button, Card, colors, ErrorText, Screen } from '../ui'
 
 const POINTS = [
   ['📷', 'Camera', 'Scan verification codes and play short hand games. Video never leaves your phone.'],
@@ -50,8 +50,8 @@ export default function Onboarding({ onDone }: { onDone: (d: DeviceCredentials) 
   }
 
   return (
-    <Screen>
-      <Title sub="Prove you're human by living like one. No puzzles.">0roboros</Title>
+    <Screen scroll>
+      <Brand big sub="Prove you're human by living like one. No puzzles." />
       <Card>
         {POINTS.map(([icon, title, text]) => (
           <View key={title} style={{ flexDirection: 'row', gap: 12 }}>

@@ -1,12 +1,12 @@
 // Home: device status + "Scan code". Never shows the trust score (rule: only /judge sees it).
 import { useEffect, useState } from 'react'
-import { Alert, Text } from 'react-native'
+import { Alert, Text, View } from 'react-native'
 import { api, type LocationDaySummary } from '../api'
 import { allowBackground, bleSupported, startBle, stopBle, subscribe, type BleState } from '../ble'
 import { API_URL, MOCK } from '../config'
 import { loadDevice } from '../device'
 import { isTracking, requestStepPermission, startTracking, todaySteps, todaySummary } from '../location'
-import { Button, Card, colors, Row, Screen, Title } from '../ui'
+import { Brand, Button, Card, colors, Row, Screen } from '../ui'
 
 export default function Home({ onScan, onForget }: { onScan: () => void; onForget: () => void }) {
   const [backend, setBackend] = useState('checking…')
@@ -41,45 +41,52 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
   }, [])
 
   return (
-    <Screen>
-      <Title sub="This phone is registered. Scan the code a site shows you to verify.">0roboros</Title>
+    <Screen scroll>
+      <Brand sub="This phone is registered. Scan the code a site shows you to verify." />
 
       <Button title="Scan verification code" onPress={onScan} />
 
-      <Card>
-        <Row label="Backend" value={backend} tone={backend.startsWith('ok') ? 'ok' : 'bad'} />
+      <Card title="Your routine">
         <Row
           label="Daily routine"
           value={tracking === null ? '…' : tracking ? 'learning' : 'off'}
           tone={tracking ? 'ok' : 'bad'}
         />
         {today && (
-          <Text style={{ color: colors.muted, fontSize: 13 }}>
-            Today on this phone: {today.samples} fixes · {today.places} places · {today.moving_minutes} min
-            moving{steps != null ? ` · ${steps} steps` : ''}
-            {today.mocked_samples ? ` · ${today.mocked_samples} fake-GPS fixes!` : ''}
-          </Text>
+          <View style={{ gap: 8 }}>
+            <Stat value={today.samples} label="Location fixes" />
+            <Stat value={today.places} label="Places visited" />
+            <Stat value={today.moving_minutes} label="Minutes moving" />
+            <Stat value={steps ?? '–'} label="Steps" />
+          </View>
         )}
+        {today?.mocked_samples ? (
+          <Text style={{ color: colors.bad, fontSize: 13, fontWeight: '600' }}>
+            {today.mocked_samples} fake-GPS fixes today!
+          </Text>
+        ) : null}
         {tracking === false && (
           <Button title="Turn on routine learning" kind="secondary" onPress={() => startTracking().then(refresh)} />
         )}
       </Card>
 
-      <Card>
+      <Card title="People around you">
         <Row
-          label="People nearby"
-          value={!bleSupported() ? 'needs rebuild' : ble?.running ? `${ble.nearby} now · ${ble.metToday} met` : 'off'}
+          label="Bluetooth"
+          value={!bleSupported() ? 'needs rebuild' : ble?.running ? 'on' : 'off'}
           tone={ble?.running ? 'ok' : 'bad'}
         />
         {ble?.running && (
+          <View style={{ gap: 8 }}>
+            <Stat value={ble.nearby} label="Nearby now" />
+            <Stat value={ble.metToday} label="Met today" />
+          </View>
+        )}
+        {ble?.running && (
           <Text style={{ color: colors.muted, fontSize: 13 }}>
-            Keeps running with the app closed (notification "0roboros active").{' '}
             {ble.pending ? `${ble.pending} waiting to send` : 'All sent'}
             {ble.lastSentAt ? ` · last sent ${new Date(ble.lastSentAt).toLocaleTimeString()}` : ''}
           </Text>
-        )}
-        {ble?.myId && (
-          <Text style={{ color: colors.muted, fontSize: 12 }}>Your anonymous id (changes every 15 min): {ble.myId}</Text>
         )}
         {ble?.error && <Text style={{ color: colors.bad, fontSize: 13 }}>{ble.error}</Text>}
         {ble?.running && !ble.background && (
@@ -94,12 +101,15 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
         )}
       </Card>
 
-      <Text style={{ color: colors.muted, fontSize: 12 }}>
-        {MOCK ? 'MOCK API · ' : ''}
-        {API_URL || 'EXPO_PUBLIC_API_URL not set'}
-        {deviceId ? ` · ${deviceId}` : ''}
-      </Text>
-      <Button title="Refresh" kind="secondary" onPress={refresh} />
+      <Card title="This device">
+        <Row label="Backend" value={backend} tone={backend.startsWith('ok') ? 'ok' : 'bad'} />
+        <Text style={{ color: colors.muted, fontSize: 12 }}>
+          {MOCK ? 'MOCK API · ' : ''}
+          {API_URL || 'EXPO_PUBLIC_API_URL not set'}
+          {deviceId ? ` · ${deviceId}` : ''}
+        </Text>
+        <Button title="Refresh" kind="secondary" onPress={refresh} />
+      </Card>
       <Button
         title="Forget this device (dev)"
         kind="danger"
@@ -116,5 +126,25 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
         }
       />
     </Screen>
+  )
+}
+
+/** One row of the "Your routine" card: caption left, big number right. */
+function Stat({ value, label }: { value: number | string; label: string }) {
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: colors.accentSoft,
+        borderRadius: 14,
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+      }}
+    >
+      <Text style={{ color: colors.muted, fontSize: 15 }}>{label}</Text>
+      <Text style={{ color: colors.text, fontSize: 22, fontWeight: '800' }}>{value}</Text>
+    </View>
   )
 }

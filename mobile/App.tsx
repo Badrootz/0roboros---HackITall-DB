@@ -2,7 +2,7 @@
 // loading → onboarding (first launch) → tutorial (3 games) → home → scan → [play] → result → home
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Text } from 'react-native'
+import { ActivityIndicator, Image, Text } from 'react-native'
 import { api, onboardingUrl, playUrl, type ClaimResponse, type DeviceCredentials, type PlayMessage } from './src/api'
 import { stopBle } from './src/ble'
 import { forgetDevice, loadDevice } from './src/device'
@@ -11,7 +11,7 @@ import Onboarding from './src/screens/Onboarding'
 import Play from './src/screens/Play'
 import Scan from './src/screens/Scan'
 import Tutorial from './src/screens/Tutorial'
-import { Button, colors, Screen, Title } from './src/ui'
+import { Button, colors, LOGO, Screen, Title } from './src/ui'
 
 type View_ =
   | { name: 'loading' }
@@ -60,8 +60,9 @@ export default function App() {
   switch (view.name) {
     case 'loading':
       screen = (
-        <Screen style={{ justifyContent: 'center' }}>
-          <ActivityIndicator />
+        <Screen style={{ justifyContent: 'center', alignItems: 'center' }}>
+          <Image source={LOGO} style={{ width: 160, height: 160 }} />
+          <ActivityIndicator color={colors.accent} />
         </Screen>
       )
       break
@@ -129,7 +130,7 @@ export default function App() {
   return (
     <>
       {screen}
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
     </>
   )
 }
