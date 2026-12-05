@@ -27,9 +27,13 @@ import {
 // Game state lives only in this canvas/JS (never in the DOM). All randomness comes from the seed.
 
 export type SwordPlayer = 'hand' | 'pointer' | SwordBotKind
-type Phase = 'loading' | 'countdown' | 'playing' | 'scoring' | 'done' | 'error'
+type Phase = 'loading' | 'practice' | 'countdown' | 'playing' | 'scoring' | 'done' | 'error'
 
 const COUNTDOWN_MS = 2500
+// Camera players first slide the sheath under two still "ghost" swords (nothing falls, nothing is
+// recorded or scored), so a first-timer learns the control before the real game starts.
+const PRACTICE = [-0.6, 0.6]
+const PRACTICE_HIT = 0.08
 const HAND_RANGE = 0.22 // palm moving 22% of the frame width from its start = arena edge
 const clamp = (v: number) => Math.max(-1, Math.min(1, v))
 const r3 = (v: number) => Math.round(v * 1000) / 1000
@@ -138,7 +142,7 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
       ctx.fillRect(px - 7, py, 14, 10) // the slot
     }
 
-    function draw(t: number, drops: Drop[], progress: number, overlay?: string) {
+    function draw(t: number, drops: Drop[], progress: number, overlay?: string, goal?: number) {
       ctx.clearRect(0, 0, size, size)
       ctx.fillStyle = dark ? '#1c1c1e' : '#f2f2f7'
       ctx.beginPath()
@@ -176,6 +180,13 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
           }
         }
         drawSword(swordX(d, ms), swordY(ms))
+      }
+      if (goal !== undefined) {
+        // practice: a still, faded sword showing where to put the sheath
+        ctx.save()
+        ctx.globalAlpha = 0.35
+        drawSword(goal, CATCH_Y - 0.12)
+        ctx.restore()
       }
       drawSheath()
 
@@ -250,7 +261,8 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
         let start = performance.now()
         let last = start
         let judged = 0 // how many swords have reached the catch line
-        setPhase('countdown')
+        let practice = player === 'hand' ? 0 : PRACTICE.length // index of the current spot
+        setPhase(practice < PRACTICE.length ? 'practice' : 'countdown')
 
         const frame = (now: number) => {
           if (cancelled) return
@@ -258,8 +270,21 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
           if (palm !== null && handBase !== null) ux = clamp(-(palm - handBase) / HAND_RANGE) // camera not mirrored
 
           if (!playing) {
-            if (tracker && palm === null) start = now // no hand → countdown waits
             if (palm !== null && handBase === null) handBase = palm
+            if (practice < PRACTICE.length) {
+              // practice: nothing falls, nothing recorded
+              if (palm !== null && Math.abs(ux - PRACTICE[practice]) < PRACTICE_HIT) practice++
+              if (practice === PRACTICE.length) {
+                start = now
+                setPhase('countdown')
+              } else {
+                const label = palm === null ? '✋' : `${practice + 1}/${PRACTICE.length}`
+                draw(0, drops, 0, label, PRACTICE[practice])
+              }
+              raf = requestAnimationFrame(frame)
+              return
+            }
+            if (tracker && palm === null) start = now // no hand → countdown waits
             const left = COUNTDOWN_MS - (now - start)
             if (left > 0) {
               draw(0, drops, 0, tracker && palm === null ? '✋' : String(Math.ceil(left / 1000)))
@@ -363,7 +388,9 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
                 ? `Error: ${error}`
                 : phase === 'loading' && player === 'hand'
                   ? status || 'Starting…'
-                  : HINT[player]}
+                  : phase === 'practice'
+                    ? 'Practice (nothing falls yet): move your hand left and right — the sheath follows. Put it under the faded sword: left, then right.'
+                    : HINT[player]}
         </p>
       )}
 

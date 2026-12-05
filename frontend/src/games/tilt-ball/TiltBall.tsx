@@ -21,9 +21,16 @@ import {
 } from './world'
 
 export type Player = 'hand' | 'tilt' | 'pointer' | BotKind
-type Phase = 'loading' | 'countdown' | 'playing' | 'scoring' | 'done' | 'error'
+type Phase = 'loading' | 'practice' | 'countdown' | 'playing' | 'scoring' | 'done' | 'error'
 
 const COUNTDOWN_MS = 2500
+// Camera players first pull the ball into these two spots (no wind, nothing recorded or scored),
+// so a first-timer learns the magnet before the real game starts.
+const PRACTICE: [number, number][] = [
+  [-0.45, 0],
+  [0.45, 0],
+]
+const PRACTICE_HIT = 0.12
 const clamp = (v: number) => Math.max(-1, Math.min(1, v))
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 
@@ -120,7 +127,13 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
       ctx.arc(x, y, r, 0, Math.PI * 2)
     }
 
-    function draw(t: number, gusts: Gust[], progress: number, overlay?: string) {
+    function draw(
+      t: number,
+      gusts: Gust[],
+      progress: number,
+      overlay?: string,
+      goal?: [number, number],
+    ) {
       const c = size / 2
       const R = size / 2 - 8
       ctx.clearRect(0, 0, size, size)
@@ -153,6 +166,18 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
           }
         }
         ctx.restore()
+      }
+
+      // practice spot
+      if (goal) {
+        circle(c + goal[0] * R, c + goal[1] * R, (PRACTICE_HIT + BALL_R) * R)
+        ctx.fillStyle = 'rgba(10,132,255,0.12)'
+        ctx.fill()
+        ctx.setLineDash([5, 5])
+        ctx.strokeStyle = '#0a84ff'
+        ctx.lineWidth = 2
+        ctx.stroke()
+        ctx.setLineDash([])
       }
 
       // target ring
@@ -247,7 +272,8 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
         const { gusts, durationMs } = gustSchedule(challenge.seed)
         let start = performance.now()
         let last = start
-        setPhase('countdown')
+        let practice = player === 'hand' ? 0 : PRACTICE.length // index of the current spot
+        setPhase(practice < PRACTICE.length ? 'practice' : 'countdown')
 
         const frame = (now: number) => {
           if (cancelled) return
@@ -258,8 +284,31 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
           }
 
           if (!playing) {
-            if (tracker && !palm) start = now // no hand → countdown waits
             if (palm && !handBase) handBase = palm // where the hand first appears = arena center
+            if (practice < PRACTICE.length) {
+              // practice: free movement, no wind, nothing recorded
+              const dt = Math.min((now - last) / 1000, 0.05)
+              last = now
+              if (palm) step(s, ...magnetForce(input.ux, input.uy, s), 0, 0, dt)
+              const [px, py] = PRACTICE[practice]
+              if (Math.hypot(s.x - px, s.y - py) < PRACTICE_HIT) practice++
+              if (practice === PRACTICE.length) {
+                Object.assign(s, { x: 0, y: 0, vx: 0, vy: 0 }) // the real game starts centred
+                start = now
+                setPhase('countdown')
+              } else {
+                draw(
+                  0,
+                  gusts,
+                  0,
+                  palm ? `${practice + 1}/${PRACTICE.length}` : '✋',
+                  PRACTICE[practice],
+                )
+              }
+              raf = requestAnimationFrame(frame)
+              return
+            }
+            if (tracker && !palm) start = now // no hand → countdown waits
             const left = COUNTDOWN_MS - (now - start)
             if (left > 0) {
               draw(0, gusts, 0, tracker && !palm ? '✋' : String(Math.ceil(left / 1000)))
@@ -364,9 +413,11 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
                 ? `Error: ${error}`
                 : phase === 'loading' && player === 'hand'
                   ? status || 'Starting…'
-                  : phase === 'countdown' && player === 'hand'
-                    ? 'Show one hand to the camera. The blue ring follows it and pulls the ball like a magnet. When the wind blows, pull against it.'
-                    : HINT[player]}
+                  : phase === 'practice'
+                    ? 'Practice (no wind yet): the blue ring follows your hand and pulls the ball. Pull the ball into the dashed circle — left, then right.'
+                    : phase === 'countdown' && player === 'hand'
+                      ? 'Show one hand to the camera. The blue ring follows it and pulls the ball like a magnet. When the wind blows, pull against it.'
+                      : HINT[player]}
         </p>
       )}
 
