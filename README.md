@@ -31,7 +31,7 @@ Deutsche Bank Romania hackathon · team of 3 · deadline **Sun 12-06, 11:30**
 | role | folder | |
 |---|---|---|
 | **P1** Backend & trust | `backend/` | SQLite, endpoints, trust engine, tarpit, demo seed, HTTPS URL |
-| **P2** Games & web | `frontend/` | `/play` (games for the app), sword game, `/bank`, `/judge` |
+| **P2** Web, demo & pitch | `frontend/` | `/play` (games for the app), sword game, `/bank`, `/judge`, recordings, pitch + backup video |
 | **P3** Android app | `mobile/` | QR scan, biometrics, WebView, GPS summary, Bluetooth → [`mobile/README.md`](mobile/README.md) |
 
 Stay in your folder; shared contract changes go through `docs/API.md` (Claude skill `api-contract`).
@@ -112,7 +112,7 @@ On `/`:
 ## Repo
 
 ```
-backend/     FastAPI — routers/ (API) · scoring/ (game scores) · trust/ (trust factor, to build) · models.py
+backend/     FastAPI — routers/ (challenges, devices, sessions, signals, judge) · scoring/ (game scores) · trust/ (to build) · models.py
 frontend/    Vite + React + TS + Tailwind — src/pages/ (Home, Bank, Play, Judge) · src/games/ (canvas games)
              · src/lib/ (api, mock, hand tracking, telemetry)
 mobile/      Expo Android app "0roboros" (dev build)

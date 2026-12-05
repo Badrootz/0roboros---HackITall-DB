@@ -29,3 +29,96 @@ class Verdict(BaseModel):
     human_score: float = Field(ge=0, le=1)
     verdict: Literal["human", "bot", "unsure"]
     signals: dict[str, float] = {}  # named features that drove the score — show these in the demo
+
+
+# --- Devices, sessions, signals, judge (docs/API.md). Stubs return fixed data for now ---
+
+class DeviceCreate(BaseModel):
+    platform: str = "android"
+    model: str = ""
+
+
+class DeviceCreated(BaseModel):
+    device_id: str
+    device_token: str  # shown once; the app keeps it in SecureStore
+
+
+class SessionCreate(BaseModel):
+    site: str
+    action: str
+    amount: float | None = None
+
+
+class SessionCreated(BaseModel):
+    session_id: str
+    qr_url: str  # oroboros://verify/{session_id}
+    expires_at: datetime
+
+
+SessionStatusName = Literal["pending", "claimed", "allowed", "denied", "tarpit"]
+
+
+class SessionStatus(BaseModel):
+    status: SessionStatusName
+    # what the site may display (tarpit → "success")
+    shown_as: Literal["pending", "success", "denied"]
+
+
+Decision = Literal["allow", "challenge", "step_up", "tarpit"]
+
+
+class ClaimResult(BaseModel):
+    decision: Decision
+    challenge_kind: Literal["tilt-ball", "sword"] | None = None
+
+
+class LocationSummary(BaseModel):
+    day: str  # YYYY-MM-DD
+    samples: int
+    places: int
+    regularity: float = Field(ge=0, le=1)
+    moving_minutes: int
+    night_home: bool
+    mocked_samples: int = 0
+
+
+class BleContact(BaseModel):
+    peer_id: str  # the other phone's rotating random id
+    seen_at: datetime
+    rssi: int
+
+
+class BleContacts(BaseModel):
+    contacts: list[BleContact] = Field(max_length=1000)
+
+
+class RotatingId(BaseModel):
+    rotating_id: str
+    valid_from: datetime
+
+
+class Ack(BaseModel):
+    ok: bool = True
+
+
+class TrustPart(BaseModel):
+    value: float = Field(ge=0, le=1)
+    reason: str
+
+
+class JudgeSession(BaseModel):
+    session_id: str
+    site: str
+    action: str
+    status: SessionStatusName
+    shown_as: Literal["pending", "success", "denied"]
+    created_at: datetime
+
+
+class JudgeDevice(BaseModel):
+    device_id: str
+    label: str
+    trust: int = Field(ge=0, le=100)
+    decision: Decision
+    parts: dict[str, TrustPart]
+    sessions: list[JudgeSession] = []

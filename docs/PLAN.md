@@ -7,7 +7,7 @@
 
 | part | ✅ done | 🟡 next |
 |---|---|---|
-| **P1 backend** | health, challenge, verify (in-memory), tilt-ball scorer + sim | stubs for devices/sessions/claim/judge, SPA fallback, HTTPS URL, SQLite, trust engine, seed |
+| **P1 backend** | health, challenge, verify (in-memory), tilt-ball scorer + sim · **stubs for every endpoint in `API.md` (🔶) + SPA fallback** | HTTPS URL for the team · step 2: SQLite + real devices/sessions/verify/signals (same shapes) · step 3: trust engine, tarpit, demo seed |
 | **P2 web** | `/` tilt-ball demo · `/bank` Lumen Bank (QR + polling) · `/play?session=` for the WebView (token, verify with session, `postMessage`, no verdict shown) · `/judge` dashboard · `?mock` fake backend | sword game, `/play` picks the game by `challenge_kind`, swap mock → real endpoints, record real players |
 | **P3 app** | Expo skeleton reaching `/api/health` | dev build on the phone, onboarding + token, QR scan → claim → biometric → WebView, GPS summary, BLE |
 
@@ -28,7 +28,7 @@ Bots get a fake "success" (tarpit), never a clear "no".
 | role | owns | laptop | phone |
 |---|---|---|---|
 | **P1 — Backend & trust** | `backend/` | Mac | iPhone |
-| **P2 — Games & web pages** | `frontend/` | Windows/Linux | iPhone |
+| **P2 — Web, demo & pitch** | `frontend/` + pitch | Windows/Linux | iPhone |
 | **P3 — Android app** | `mobile/` | Windows/Linux | **Android = the demo phone** |
 
 Decided: **Android only** for the app (Android Studio runs on every laptop, BLE advertising works,
@@ -78,13 +78,14 @@ One FastAPI app serves API + web pages behind **one public HTTPS URL** (camera i
 5. `scripts/seed_demo.py`: "human" device with 7 days of history, "bot" device
 6. Later: tune game thresholds on real recordings from P2
 
-**P2 — Games & web pages (`frontend/`)**
+**P2 — Web, demo & pitch (`frontend/` + everything the jury sees)**
 1. ✅ Simple routing: `/` (current), `/play`, `/bank`, `/judge` (`src/App.tsx` + `src/pages/`)
 2. ✅ `/play?session=` for the WebView: reads `window.OROBOROS.token`, runs tilt-ball, verifies with the session, `postMessage` done/error — 🟡 pick sword vs tilt-ball
 3. 🟡 Sword-catch with feints (`games/sword-catch/` + `backend/app/scoring/sword.py`, `add-challenge` skill) — coordinate the scorer file with P1
 4. ✅ `/bank`: Lumen Bank, transfer form → create session → QR (`qrcode` npm) → poll → show `shown_as`
 5. ✅ `/judge`: devices, trust parts with reasons, sessions incl. tarpitted (polls every 2 s)
-6. 🟡 Record real people at the event (telemetry export) for P1
+6. 🟡 Record 10–15 real people at the event (telemetry export) so P1 tunes thresholds on real data
+7. 🟡 **Pitch:** deck, demo script, answers to jury questions (`red-team-captcha` skill), **backup demo video** — start drafting early, not at 9 AM
 
 **P3 — Android app (`mobile/`)** — see `mobile/README.md`
 1. **First:** Android Studio + USB debugging → `npx expo run:android` works on the Android phone (slow first build)

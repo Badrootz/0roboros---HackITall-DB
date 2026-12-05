@@ -15,7 +15,7 @@ If code and docs disagree, trust the code and update the docs.
 | role | folder | builds |
 |---|---|---|
 | P1 Backend & trust | `backend/` | SQLite, endpoints, trust engine, tarpit, demo seed, HTTPS URL |
-| P2 Games & web | `frontend/` | `/play` (WebView games), sword game, `/bank` (Lumen Bank), `/judge` dashboard |
+| P2 Web, demo & pitch | `frontend/` | `/play` (WebView games), sword game, `/bank` (Lumen Bank), `/judge`, real-user recordings, pitch deck + backup video |
 | P3 Android app | `mobile/` | Expo app: QR scan, biometrics, WebView, GPS summary, Bluetooth |
 
 - Work inside **your** folder. Before editing another role's folder, say so to the user (they'll tell the owner).
@@ -27,6 +27,8 @@ If code and docs disagree, trust the code and update the docs.
 1. A working demo beats clean code. No refactors, no abstractions "for later".
 2. Keep everything runnable after every change (`make test` / `npm run typecheck` in `mobile/`).
 3. Small commits on `main`, `git pull --rebase` before pushing. Three people push to the same repo.
+4. **Docs follow code:** after finishing a step, update the status icons in `docs/API.md` (🟡 → 🔶 stub → ✅ real)
+   and update your row in the Status table at the top of `docs/PLAN.md` — in the same commit.
 
 ## Stack
 - `backend/` FastAPI (Python 3.11+). `app/main.py`; API in `app/routers/`; scoring in `app/scoring/`; trust in `app/trust/`.
