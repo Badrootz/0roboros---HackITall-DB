@@ -19,6 +19,7 @@ import math
 
 import numpy as np
 
+from .env import env_check
 from ..models import Challenge, TelemetryEvent
 from .tilt_ball import mulberry32, ramp
 
@@ -167,8 +168,9 @@ def score_rune(challenge: Challenge, telemetry: list[TelemetryEvent]) -> dict[st
     veto = min(0.3 + 0.7 * parts[k][1] for k in ("law", "drift"))
     human_score = average * veto
 
-    env = next((e.data for e in telemetry if e.type == "env"), {})
-    env_flags = sum(1 for val in env.values() if val is True)
+    # environment red flags (webdriver, software GPU, virtual camera, emulator-still motion) — cheap
+    # to spoof, but they catch lazy attackers. Any flag → heavy penalty. See env.py.
+    env_flags, env_signals = env_check(telemetry)
     if env_flags:
         human_score *= 0.3
     return {
@@ -177,6 +179,6 @@ def score_rune(challenge: Challenge, telemetry: list[TelemetryEvent]) -> dict[st
         **({"law_fit": r2} if r2 is not None else {}),
         **({"speed_cv": cv} if cv is not None else {}),
         **({"smoothness": dr} if dr is not None else {}),
-        **({"env_flags": float(env_flags)} if env_flags else {}),
+        **env_signals,
         **signals,
     }

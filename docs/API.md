@@ -125,7 +125,7 @@ Score 0–100 = weighted parts × penalties:
 | `people` | 0.15 | **reciprocal** BLE contacts in the last 7 days (the other phone saw our `rotating_id` within ±30 min), each worth the peer's own trust without its `people` part (2 trusted people = full); **3 or more** phones all created within one hour that only see each other → ×0.3, "suspicious" (a pair of friends who installed together is not a farm). **Met nobody** → 0.3 (neutral), and for new accounts this part ramps in over 14 days (0% on day 0, 50% on day 7). **Only unconfirmed contacts** → 0 at full weight (never graced) |
 | `device` | 0.10 | days since registration (full at 7) + `allowed` sessions (full at 5) |
 | `consistency` | 0.10 | neutral 0.5 for now |
-| `env` | 0.10 | 1 if no game had `env_flags` and no day had `mocked_samples`, else 0 |
+| `env` | 0.10 | 1 if no game had `env_flags` and no day had `mocked_samples`, else 0. A game gets `env_flags` from the `env` event (webdriver / software GPU / virtual camera) **or** from frozen phone motion (≥ 60 `motion` events with std(\|a\|) < 0.005 m/s² or \|a\| always 9.80665 = emulator → signal `motion_static`). Noisy motion = signal `motion_noise` only; no motion (desktop) = neutral |
 
 Penalties, ×0.3 each: a **sure** bot verdict in the last 7 days · any mocked GPS · any game `env_flags`.
 

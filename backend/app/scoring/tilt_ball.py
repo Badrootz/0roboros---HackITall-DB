@@ -17,6 +17,7 @@ import math
 
 import numpy as np
 
+from .env import env_check
 from ..models import Challenge, TelemetryEvent
 
 GUST_COUNT = 7  # was 5 (recordings before 2026-12-06 have 5 — see recording_options)
@@ -249,10 +250,9 @@ def score_tilt_ball(
     veto = min(0.3 + 0.7 * parts["speed"][1], 0.3 + 0.7 * parts["smoothness"][1])
     human_score = average * veto
 
-    # Environment red flags (webdriver, software GPU, virtual camera) — cheap to spoof, but
-    # they catch lazy attackers. Any flag → heavy penalty.
-    env = next((e.data for e in telemetry if e.type == "env"), {})
-    env_flags = sum(1 for v in env.values() if v is True)
+    # environment red flags (webdriver, software GPU, virtual camera, emulator-still motion) — cheap
+    # to spoof, but they catch lazy attackers. Any flag → heavy penalty. See env.py.
+    env_flags, env_signals = env_check(telemetry)
     if env_flags:
         human_score *= 0.3
     return {
@@ -262,6 +262,6 @@ def score_tilt_ball(
         "exploration": explore,
         "corrections": corrections,
         **({"smoothness": smoothness} if smoothness is not None else {}),
-        **({"env_flags": float(env_flags)} if env_flags else {}),
+        **env_signals,
         **signals,
     }
