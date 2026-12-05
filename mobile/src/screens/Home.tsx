@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Text } from 'react-native'
 import { api, type LocationDaySummary } from '../api'
-import { bleSupported, startBle, stopBle, subscribe, type BleState } from '../ble'
+import { allowBackground, bleSupported, startBle, stopBle, subscribe, type BleState } from '../ble'
 import { API_URL, MOCK } from '../config'
 import { isTracking, startTracking, todaySummary } from '../location'
 import { Button, Card, colors, Row, Screen, Title } from '../ui'
@@ -26,7 +26,7 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
   useEffect(() => {
     refresh()
     const unsubscribe = subscribe(setBle)
-    if (bleSupported()) startBle() // StreetPass-style: on by default while the app runs
+    if (bleSupported()) startBle() // StreetPass-style: on by default, then keeps running in the background
     return () => {
       unsubscribe()
     }
@@ -62,10 +62,20 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
           value={!bleSupported() ? 'needs rebuild' : ble?.running ? `${ble.nearby} now · ${ble.metToday} met` : 'off'}
           tone={ble?.running ? 'ok' : 'bad'}
         />
+        {ble?.running && (
+          <Text style={{ color: colors.muted, fontSize: 13 }}>
+            Keeps running with the app closed (notification "0roboros active").{' '}
+            {ble.pending ? `${ble.pending} waiting to send` : 'All sent'}
+            {ble.lastSentAt ? ` · last sent ${new Date(ble.lastSentAt).toLocaleTimeString()}` : ''}
+          </Text>
+        )}
         {ble?.myId && (
           <Text style={{ color: colors.muted, fontSize: 12 }}>Your anonymous id (changes every 15 min): {ble.myId}</Text>
         )}
         {ble?.error && <Text style={{ color: colors.bad, fontSize: 13 }}>{ble.error}</Text>}
+        {ble?.running && !ble.background && (
+          <Button title="Allow running in the background" kind="secondary" onPress={allowBackground} />
+        )}
         {bleSupported() && (
           <Button
             title={ble?.running ? 'Stop Bluetooth' : 'Start Bluetooth'}

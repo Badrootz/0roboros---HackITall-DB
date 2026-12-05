@@ -1,19 +1,26 @@
-// JS face of the Kotlin module (android/src/main/java/com/team0roboros/ble/OroborosBleModule.kt).
+// JS face of the Kotlin module (android/src/main/java/com/team0roboros/ble/). The real work happens in
+// BleService, a foreground service that keeps running with the app closed (StreetPass-style).
 // Optional: the app still runs (without Bluetooth) on a build made before this module existed.
 import { requireOptionalNativeModule } from 'expo'
 
-export type ContactEvent = { peerId: string; rssi: number; seenAt: number }
-type Subscription = { remove(): void }
+export type NativeBleStatus = {
+  running: boolean
+  myId: string | null // "r_<16 hex>", changes every rotateMin minutes
+  nearby: number // distinct peers seen in the last 2 minutes
+  metToday: number // distinct peers seen since midnight
+  pending: number // contacts not sent to the backend yet
+  lastSentAt: number // ms, 0 = never
+  error: string | null
+}
 
 export type OroborosBleNative = {
   isAvailable(): boolean
-  newRotatingId(): string // 16 hex chars (8 random bytes)
-  startAdvertising(idHex: string): Promise<void>
-  stopAdvertising(): void
-  startScanning(): void
-  stopScanning(): void
-  addListener(event: 'onContact', listener: (e: ContactEvent) => void): Subscription
-  addListener(event: 'onError', listener: (e: { message: string }) => void): Subscription
+  /** Saves the config (token encrypted with the Android Keystore) and starts / restarts the service. */
+  start(apiUrl: string, token: string, rotateMin: number): void
+  stop(): void
+  status(): NativeBleStatus
+  ignoresBatteryOptimizations(): boolean
+  openBatterySettings(): void
 }
 
 export const SERVICE_UUID = '6f726f62-6f72-6f73-2d62-6c652d763031'

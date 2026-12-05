@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Text } from 'react-native'
 import type { ChallengeKind, ClaimResponse, DeviceCredentials, PlayMessage } from './src/api'
+import { stopBle } from './src/ble'
 import { forgetDevice, loadDevice } from './src/device'
 import Home from './src/screens/Home'
 import Onboarding from './src/screens/Onboarding'
@@ -69,12 +70,13 @@ export default function App() {
       screen = (
         <Home
           onScan={() => setView({ name: 'scan' })}
-          onForget={() =>
+          onForget={() => {
+            stopBle() // the background service holds the old token
             forgetDevice().then(() => {
               setDevice(null)
               setView({ name: 'onboarding' })
             })
-          }
+          }}
         />
       )
       break
