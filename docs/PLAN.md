@@ -27,7 +27,7 @@ split it with you (say which part you take, in the item's line). Never start som
 | id | owner | item | done when |
 |---|---|---|---|
 | Q1 | any | fill `docs/BRIEF.md` (official task + judging criteria) | criteria are in the file — they decide what the pitch stresses |
-| Q2 | P1 | stable HTTPS URL everyone uses (named tunnel or deploy), in the team chat + `mobile/.env` | phone + laptops reach `/api/health` on it |
+| Q2 | P1 | stable HTTPS URL everyone uses (named tunnel or deploy), in the team chat + `mobile/.env` (🔨 P1) | phone + laptops reach `/api/health` on it |
 | Q3 | P2 | `/bank` uses `POST /demo-bank/transfer` (not `shown_as` alone): balance moves only on `allowed`; demo-only panel "server side: blocked for review" on tarpit | bot via `/phone` → page says sent, balance unchanged, panel says blocked |
 | Q4 | P3 | tutorial screen after register: 3 games via `onboardingUrl`, progress from `api.onboarding` | new phone → 3 games → home |
 | Q5 | P3 | BLE test with a 2nd device (borrowed Android, or nRF Connect on an iPhone advertising our UUID) | contact shows on `/judge` → decide: keep BLE or switch to QR vouch |
