@@ -122,7 +122,7 @@ Score 0–100 = weighted parts × penalties:
 |---|---|---|
 | `games` | 0.35 | last ~10 games, newer weigh more (`human_score`); `unsure` games in the 3-game tutorial are not counted |
 | `routine` | 0.20 | `location_days` of the last 7 days: days with data, avg regularity, home at night. If any day has `steps`: routine = 0.8 × that + 0.2 × avg of min(steps / 5000, 1) over the days with steps (days without steps change nothing, no penalty) |
-| `people` | 0.15 | **reciprocal** BLE contacts in the last 7 days (the other phone saw our `rotating_id` within ±30 min), each worth the peer's own trust without its `people` part (2 trusted people = full); phones all created within one hour that only see each other → ×0.3, "suspicious". **Met nobody** → 0.3 (neutral), and for new accounts this part ramps in over 14 days (0% on day 0, 50% on day 7). **Only unconfirmed contacts** → 0 at full weight (never graced) |
+| `people` | 0.15 | **reciprocal** BLE contacts in the last 7 days (the other phone saw our `rotating_id` within ±30 min), each worth the peer's own trust without its `people` part (2 trusted people = full); **3 or more** phones all created within one hour that only see each other → ×0.3, "suspicious" (a pair of friends who installed together is not a farm). **Met nobody** → 0.3 (neutral), and for new accounts this part ramps in over 14 days (0% on day 0, 50% on day 7). **Only unconfirmed contacts** → 0 at full weight (never graced) |
 | `device` | 0.10 | days since registration (full at 7) + `allowed` sessions (full at 5) |
 | `consistency` | 0.10 | neutral 0.5 for now |
 | `env` | 0.10 | 1 if no game had `env_flags` and no day had `mocked_samples`, else 0 |

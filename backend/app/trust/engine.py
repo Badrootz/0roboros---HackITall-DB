@@ -50,6 +50,7 @@ TRUSTED_PEERS_FOR_FULL = 2  # sum of peer trust (0..1 each) that gives people = 
 GRACE_DAYS = 14  # new accounts: the people part ramps in over this many days
 NO_CONTACTS_VALUE = 0.3
 CLUSTER_SPAN = timedelta(hours=1)
+FARM_MIN_SIZE = 3  # two friends who installed together and met are not a farm
 STALE_GAMES_FACTOR = 0.5  # last game older than 7 days
 STEPS_FOR_FULL = 5000  # routine: daily steps that count as fully "walks around like a human"
 STEPS_SHARE = 0.2  # routine = 0.8 × location routine + 0.2 × steps (only when steps were measured)
@@ -318,6 +319,8 @@ def _contacted_devices(db: Session, device_id: str) -> set[str]:
 
 def _looks_like_a_farm(db: Session, device: Device, peers: list[Device]) -> bool:
     group = [device, *peers]
+    if len(group) < FARM_MIN_SIZE:
+        return False
     created = [utc(d.created_at) for d in group]
     if max(created) - min(created) > CLUSTER_SPAN:
         return False

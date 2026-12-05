@@ -9,7 +9,7 @@ from sqlmodel import Session
 from app.auth import hash_token
 from app.db import BleContactRow, Device, RotatingIdRow, engine, init_db, now
 from app.trust.decide import band, decide
-from app.trust.engine import NO_CONTACTS_VALUE, trust_for
+from app.trust.engine import NO_CONTACTS_VALUE, TRUSTED_PEERS_FOR_FULL, trust_for
 from scripts.seed_demo import seed
 
 init_db()
@@ -145,3 +145,15 @@ def test_phone_farm_created_together_and_only_seeing_each_other_is_suspicious():
                     _saw(db, friends[a], rids[b], minutes_ago=10 + a)
         friend_value, friend_reason = people(db, friends[0])
         assert "suspicious" not in friend_reason and friend_value > value
+
+
+def test_two_friends_who_installed_together_are_not_a_farm():
+    with Session(engine) as db:
+        pair = [_device(db, age=timedelta(minutes=30 + 5 * i)) for i in range(2)]  # same hour
+        rids = [_rid(db, d) for d in pair]
+        _saw(db, pair[0], rids[1], minutes_ago=10)  # reciprocal, only with each other
+        _saw(db, pair[1], rids[0], minutes_ago=12)
+        value, reason = people(db, pair[0])
+        assert "suspicious" not in reason and "met 1 people" in reason
+        peer_trust = trust_for(db, pair[1], with_social=False)[0]
+        assert value == pytest.approx(min(1.0, peer_trust / 100 / TRUSTED_PEERS_FOR_FULL))  # no x0.3
