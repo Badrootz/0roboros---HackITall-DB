@@ -1,0 +1,62 @@
+PYTHON ?= python3
+VENV := backend/.venv
+PY := $(VENV)/bin/python
+MODEL := frontend/public/models/hand_landmarker.task
+MODEL_URL := https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+DEPS := $(VENV)/.installed frontend/node_modules/.installed $(MODEL)
+
+.PHONY: setup dev backend frontend test demo tunnel bot clean mobile android
+
+# First `make dev` installs everything automatically; later runs skip it.
+setup: $(DEPS)
+
+$(VENV)/.installed: backend/requirements.txt
+	@$(PYTHON) -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Need Python 3.11+ -> brew install python@3.12, then: make dev PYTHON=python3.12")'
+	$(PYTHON) -m venv $(VENV)
+	$(PY) -m pip install -q --upgrade pip
+	$(PY) -m pip install -q -r backend/requirements.txt
+	@touch $@
+
+frontend/node_modules/.installed: frontend/package.json
+	cd frontend && npm install
+	@touch $@
+
+$(MODEL):         # hand-tracking model (~8 MB), served locally so the demo works on bad Wi-Fi
+	@mkdir -p $(dir $@)
+	@curl -fsSL -o $@ $(MODEL_URL) || (rm -f $@; echo "!! model download failed - the app will fetch it from Google at runtime")
+
+dev: $(DEPS)      ## backend :8000 + frontend :5173 with hot reload
+	@trap 'kill 0' INT; $(MAKE) -s backend & $(MAKE) -s frontend & wait
+
+backend: $(VENV)/.installed
+	cd backend && .venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+frontend: frontend/node_modules/.installed
+	cd frontend && npm run dev
+
+test: $(DEPS)
+	cd backend && .venv/bin/pytest -q
+	cd frontend && npm run build
+
+demo: $(DEPS)     ## build frontend, serve everything from :8000 (one URL)
+	cd frontend && npm run build
+	cd backend && .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+tunnel:           ## public HTTPS URL for phones (sensors + mic need HTTPS). PORT=8000 for demo mode
+	cloudflared tunnel --url http://localhost:$(or $(PORT),5173)
+
+bot: $(VENV)/.installed   ## naive API bot against the local backend
+	$(PY) bots/api_bot.py
+
+mobile/node_modules/.installed: mobile/package.json
+	cd mobile && npm install
+	@touch $@
+
+mobile: mobile/node_modules/.installed   ## Metro for the Android app (app must be installed: make android)
+	cd mobile && npm start
+
+android: mobile/node_modules/.installed  ## build + install the dev app on the USB-connected Android phone
+	cd mobile && npx expo run:android
+
+clean:            ## remove installed deps (then make dev reinstalls)
+	rm -rf $(VENV) frontend/node_modules frontend/dist frontend/public/mediapipe frontend/public/models mobile/node_modules

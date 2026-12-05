@@ -1,0 +1,52 @@
+# 0roboros — The Final CAPTCHA
+
+Hackathon project (Deutsche Bank Romania, deadline **12-06 11:30**, team of 3). Theme: "The Final CAPTCHA — What makes us human?"
+
+**The idea:** a hidden **trust factor** per device, built over time by the **0roboros Android app**
+(how you play our camera games, your daily routine, the people you meet). Sites (demo: fictional
+"Lumen Bank") verify via QR → app → decision. Bots get a fake success (tarpit), never a clear "no".
+
+**Things change fast.** Before big work read `docs/PLAN.md` (who builds what, timeline),
+`docs/API.md` (the contract between the three parts) and `docs/BRIEF.md` (official task).
+If code and docs disagree, trust the code and update the docs.
+
+## Who owns what — ask which role the user has if it's unclear
+
+| role | folder | builds |
+|---|---|---|
+| P1 Backend & trust | `backend/` | SQLite, endpoints, trust engine, tarpit, demo seed, HTTPS URL |
+| P2 Games & web | `frontend/` | `/play` (WebView games), sword game, `/bank` (Lumen Bank), `/judge` dashboard |
+| P3 Android app | `mobile/` | Expo app: QR scan, biometrics, WebView, GPS summary, Bluetooth |
+
+- Work inside **your** folder. Before editing another role's folder, say so to the user (they'll tell the owner).
+- **Shared contract files:** `docs/API.md`, `backend/app/models.py`, `frontend/src/lib/api.ts`, `mobile/src/api.ts`.
+  Change them only with the `api-contract` skill (all mirrors in one commit + note for the team).
+- Until an endpoint exists, code against `docs/API.md` (stub/mocked responses are fine).
+
+## Priorities
+1. A working demo beats clean code. No refactors, no abstractions "for later".
+2. Keep everything runnable after every change (`make test` / `npm run typecheck` in `mobile/`).
+3. Small commits on `main`, `git pull --rebase` before pushing. Three people push to the same repo.
+
+## Stack
+- `backend/` FastAPI (Python 3.11+). `app/main.py`; API in `app/routers/`; scoring in `app/scoring/`; trust in `app/trust/`.
+- `frontend/` Vite + React + TS + Tailwind. Games in `src/games/` on `<canvas>`; hand tracking `src/lib/hand.ts`; API client `src/lib/api.ts`.
+- `mobile/` Expo (React Native, Android, dev build). See `mobile/CLAUDE.md`.
+- `bots/` our own attackers for testing and the demo.
+
+## Commands
+Mac/Linux: `make dev` (8000 + 5173) · `make test` · `make demo` · `make tunnel` · `make bot` · `make mobile`.
+Windows (no make): see "Setup" in `README.md` for the raw commands.
+
+## Rules
+- Game state lives in canvas/JS only — never render positions/answers into the DOM (bots read the DOM).
+- Randomness comes from the server `seed`, not `Math.random()`, so the server knows what the user saw.
+- Privacy: video never leaves the device (only hand landmarks); GPS is summarised on the phone (no coordinates sent); never store raw audio/video.
+- The trust score is never shown to users or sites — only `/judge` (demo) sees it. Tarpitted sessions look like success to the site.
+- Camera, sensors and microphone need HTTPS (localhost is fine) — phones go through the tunnel URL.
+- Demo bank is fictional ("Lumen Bank"); never use real bank names or logos.
+- Don't edit `.env` files; ask the user.
+
+## Skills in this repo
+`api-contract` (change the shared contract safely) · `integration-check` (checkpoint test of the whole flow) ·
+`add-challenge` (new mini-game end to end) · `telemetry-format` (game data + scoring) · `red-team-captcha` (attack our own system)

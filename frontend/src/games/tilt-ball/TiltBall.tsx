@@ -1,0 +1,426 @@
+import { useEffect, useRef, useState } from 'react'
+import { api, type Verdict } from '../../lib/api'
+import {
+  environmentFlags,
+  HAND_EDGES,
+  palmCenter,
+  startHandTracker,
+  type Hand,
+  type HandTracker,
+} from '../../lib/hand'
+import { createRecorder } from '../../lib/telemetry'
+import { makeBot, type BotKind } from './bots'
+import {
+  BALL_R,
+  TARGET_R,
+  gustAt,
+  gustSchedule,
+  magnetForce,
+  step,
+  type Gust,
+  type State,
+} from './world'
+
+export type Player = 'hand' | 'tilt' | 'pointer' | BotKind
+type Phase = 'loading' | 'countdown' | 'playing' | 'scoring' | 'done' | 'error'
+
+const COUNTDOWN_MS = 2500
+const clamp = (v: number) => Math.max(-1, Math.min(1, v))
+const r3 = (v: number) => Math.round(v * 1000) / 1000
+
+const HINT: Record<Player, string> = {
+  hand: 'Raise one hand. The ring cursor follows it and pulls the ball like a magnet — when the wind blows, pull against it. Video stays on your device.',
+  tilt: 'Hold your phone the way that feels level — that is "neutral". Tilt to roll the ball.',
+  pointer:
+    'The ring cursor follows your mouse and pulls the ball like a magnet — when the wind blows, pull against it.',
+  bot: 'A perfect bot is playing (reacts on the very next frame).',
+  sneaky: 'A sneaky bot is playing (adds a 250 ms delay + random jitter to look human).',
+}
+
+export default function TiltBall({ player, onExit }: { player: Player; onExit: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const previewRef = useRef<HTMLCanvasElement>(null)
+  const [phase, setPhase] = useState<Phase>('loading')
+  const [verdict, setVerdict] = useState<Verdict | null>(null)
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+  const [run, setRun] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    let raf = 0
+    const cleanups: (() => void)[] = []
+
+    const canvas = canvasRef.current!
+    const ctx = canvas.getContext('2d')!
+    const size = Math.min(window.innerWidth - 32, 420)
+    const dpr = window.devicePixelRatio || 1
+    canvas.width = size * dpr
+    canvas.height = size * dpr
+    canvas.style.width = canvas.style.height = `${size}px`
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches
+
+    const s: State = { x: 0, y: 0, vx: 0, vy: 0 }
+    const input = { ux: 0, uy: 0 }
+    let rec = createRecorder()
+    let playing = false
+    let t0 = 0
+
+    // ---- input -------------------------------------------------------------
+    if (player === 'tilt') {
+      let base = { beta: 0, gamma: 0 }
+      const onOrientation = (e: DeviceOrientationEvent) => {
+        const beta = e.beta ?? 0
+        const gamma = e.gamma ?? 0
+        if (!playing) {
+          base = { beta, gamma } // calibrate until the game starts
+          return
+        }
+        input.ux = clamp((gamma - base.gamma) / 25)
+        input.uy = clamp((beta - base.beta) / 25)
+        rec.record('orientation', { beta: r3(beta), gamma: r3(gamma) })
+      }
+      window.addEventListener('deviceorientation', onOrientation)
+      cleanups.push(() => window.removeEventListener('deviceorientation', onOrientation))
+    } else if (player === 'pointer') {
+      const onMove = (e: PointerEvent) => {
+        const rect = canvas.getBoundingClientRect()
+        const x = e.clientX - rect.left
+        const y = e.clientY - rect.top
+        input.ux = clamp((x / rect.width) * 2 - 1) // cursor position in the arena
+        input.uy = clamp((y / rect.height) * 2 - 1)
+        if (playing) rec.record('pointer', { x: Math.round(x), y: Math.round(y) })
+      }
+      window.addEventListener('pointermove', onMove)
+      cleanups.push(() => window.removeEventListener('pointermove', onMove))
+    }
+    const bot = player === 'bot' || player === 'sneaky' ? makeBot(player) : null
+    // Phone tilt: input IS the force. Everything else: input is a cursor that pulls the ball.
+    const magnet = player !== 'tilt'
+
+    // ---- drawing -----------------------------------------------------------
+    function circle(x: number, y: number, r: number) {
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, Math.PI * 2)
+    }
+
+    function draw(t: number, gusts: Gust[], progress: number, overlay?: string) {
+      const c = size / 2
+      const R = size / 2 - 8
+      ctx.clearRect(0, 0, size, size)
+
+      circle(c, c, R)
+      ctx.fillStyle = dark ? '#1c1c1e' : '#f2f2f7'
+      ctx.fill()
+
+      // wind streaks while a gust blows
+      const [gx, gy] = gustAt(gusts, t)
+      if (gx || gy) {
+        const a = Math.atan2(gy, gx)
+        const dx = Math.cos(a)
+        const dy = Math.sin(a)
+        ctx.save()
+        circle(c, c, R)
+        ctx.clip()
+        ctx.strokeStyle = 'rgba(10,132,255,0.45)'
+        ctx.lineWidth = 2
+        ctx.lineCap = 'round'
+        for (let k = -3; k <= 3; k++) {
+          for (let j = 0; j < 3; j++) {
+            const along = ((t * 0.6 + j * R * 0.66 + (k + 3) * 37) % (R * 2)) - R
+            const ox = c - dy * k * R * 0.25 + dx * along
+            const oy = c + dx * k * R * 0.25 + dy * along
+            ctx.beginPath()
+            ctx.moveTo(ox, oy)
+            ctx.lineTo(ox + dx * 18, oy + dy * 18)
+            ctx.stroke()
+          }
+        }
+        ctx.restore()
+      }
+
+      // target ring
+      const inside = Math.hypot(s.x, s.y) < TARGET_R
+      circle(c, c, TARGET_R * R)
+      ctx.strokeStyle = inside ? '#34c759' : dark ? '#48484a' : '#c7c7cc'
+      ctx.lineWidth = 3
+      ctx.stroke()
+
+      // progress arc
+      if (progress > 0) {
+        ctx.beginPath()
+        ctx.arc(c, c, R + 4, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2)
+        ctx.strokeStyle = '#0a84ff'
+        ctx.lineWidth = 3
+        ctx.stroke()
+      }
+
+      // magnet cursor + its pull on the ball
+      if (magnet) {
+        const kx = c + input.ux * R
+        const ky = c + input.uy * R
+        ctx.beginPath()
+        ctx.moveTo(kx, ky)
+        ctx.lineTo(c + s.x * R, c + s.y * R)
+        ctx.strokeStyle = 'rgba(10,132,255,0.35)'
+        ctx.lineWidth = 2
+        ctx.stroke()
+        circle(kx, ky, BALL_R * R * 1.6)
+        ctx.strokeStyle = '#0a84ff'
+        ctx.lineWidth = 2.5
+        ctx.stroke()
+      }
+
+      // ball
+      circle(c + s.x * R, c + s.y * R, BALL_R * R)
+      ctx.fillStyle = dark ? '#f5f5f7' : '#1d1d1f'
+      ctx.fill()
+
+      if (overlay) {
+        ctx.fillStyle = dark ? '#f5f5f7' : '#1d1d1f'
+        ctx.font = '600 56px -apple-system, system-ui, sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(overlay, c, c - R * 0.55)
+      }
+    }
+
+    // ---- hand tracking (camera) ---------------------------------------------
+    const HAND_RANGE = 0.2 // palm moving 20% of the frame width from where it first appeared = arena edge
+    let tracker: HandTracker | null = null
+    let handBase: { x: number; y: number } | null = null
+    let handSmooth: { x: number; y: number } | null = null
+    const preview = previewRef.current
+
+    function readHand(now: number) {
+      if (!tracker) return null
+      const { hand, fresh } = tracker.poll(now)
+      if (preview) drawPreview(preview, tracker.video, hand)
+      if (!hand) return null
+      const c = palmCenter(hand)
+      // light smoothing against detection jitter (keeps the slow, human part of the motion)
+      handSmooth = handSmooth
+        ? {
+            x: handSmooth.x + 0.5 * (c.x - handSmooth.x),
+            y: handSmooth.y + 0.5 * (c.y - handSmooth.y),
+          }
+        : c
+      if (playing && fresh) {
+        const data: Record<string, number> = {}
+        hand.forEach((p, i) => {
+          data[`x${i}`] = Math.round(p.x * 1e4) / 1e4
+          data[`y${i}`] = Math.round(p.y * 1e4) / 1e4
+        })
+        rec.record('hand', data)
+      }
+      return handSmooth
+    }
+
+    async function setup() {
+      if (player !== 'hand') return
+      tracker = await startHandTracker(setStatus)
+      if (cancelled) tracker.stop() // effect was torn down while the camera was starting
+      cleanups.push(() => tracker?.stop())
+    }
+
+    // ---- game loop ---------------------------------------------------------
+    setup()
+      .then(() => (cancelled ? null : api.newChallenge('tilt-ball')))
+      .then((challenge) => {
+        if (cancelled || !challenge) return
+        const { gusts, durationMs } = gustSchedule(challenge.seed)
+        let start = performance.now()
+        let last = start
+        setPhase('countdown')
+
+        const frame = (now: number) => {
+          if (cancelled) return
+          const palm = readHand(now)
+          if (palm && handBase) {
+            input.ux = clamp(-(palm.x - handBase.x) / HAND_RANGE) // camera image is not mirrored
+            input.uy = clamp((palm.y - handBase.y) / HAND_RANGE)
+          }
+
+          if (!playing) {
+            if (tracker && !palm) start = now // no hand → countdown waits
+            if (palm && !handBase) handBase = palm // where the hand first appears = arena center
+            const left = COUNTDOWN_MS - (now - start)
+            if (left > 0) {
+              draw(0, gusts, 0, tracker && !palm ? '✋' : String(Math.ceil(left / 1000)))
+              raf = requestAnimationFrame(frame)
+              return
+            }
+            playing = true
+            t0 = now
+            last = now
+            rec = createRecorder(t0)
+            if (tracker) rec.record('env', environmentFlags(tracker.cameraLabel), 0)
+            setPhase('playing')
+          }
+          const t = now - t0
+          const dt = Math.min((now - last) / 1000, 0.05)
+          last = now
+
+          if (bot) [input.ux, input.uy] = bot(s, t)
+          // (camera: input was set from the hand above; if the hand is lost the cursor just stays put)
+          const [gx, gy] = gustAt(gusts, t)
+          const [fx, fy] = magnet ? magnetForce(input.ux, input.uy, s) : [input.ux, input.uy]
+          step(s, fx, fy, gx, gy, dt)
+          rec.record('frame', { bx: r3(s.x), by: r3(s.y), ux: r3(input.ux), uy: r3(input.uy) }, t)
+
+          draw(t, gusts, Math.min(1, t / durationMs))
+
+          if (t < durationMs) {
+            raf = requestAnimationFrame(frame)
+            return
+          }
+          playing = false
+          tracker?.stop()
+          setPhase('scoring')
+          api
+            .verify(challenge.id, rec.events())
+            .then((v) => {
+              if (cancelled) return
+              setVerdict(v)
+              setPhase('done')
+            })
+            .catch((e) => !cancelled && (setError(String(e)), setPhase('error')))
+        }
+        raf = requestAnimationFrame(frame)
+      })
+      .catch((e) => !cancelled && (setError(String(e?.message ?? e)), setPhase('error')))
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf)
+      cleanups.forEach((f) => f())
+    }
+  }, [player, run])
+
+  function again() {
+    setVerdict(null)
+    setPhase('loading')
+    setRun((r) => r + 1)
+  }
+
+  return (
+    <div className="flex w-full max-w-md flex-col items-center gap-5">
+      <div ref={cardRef} className="relative transition-transform duration-75 ease-out">
+        <canvas ref={canvasRef} className="touch-none rounded-full" />
+        {player === 'hand' && phase !== 'done' && (
+          <canvas
+            ref={previewRef}
+            width={160}
+            height={120}
+            className="absolute right-0 bottom-0 w-28 rounded-xl shadow-lg ring-1 ring-black/10"
+          />
+        )}
+      </div>
+
+      {phase !== 'done' && (
+        <p className="max-w-xs text-center text-sm opacity-70">
+          {phase === 'playing'
+            ? 'Keep the ball inside the ring. When the wind blows, pull against it.'
+            : phase === 'scoring'
+              ? 'Scoring…'
+              : phase === 'error'
+                ? `Error: ${error}`
+                : phase === 'loading' && player === 'hand'
+                  ? status || 'Starting…'
+                  : phase === 'countdown' && player === 'hand'
+                    ? 'Show one hand to the camera. The blue ring follows it and pulls the ball like a magnet. When the wind blows, pull against it.'
+                    : HINT[player]}
+        </p>
+      )}
+
+      {verdict && <Result verdict={verdict} />}
+
+      {(phase === 'done' || phase === 'error') && (
+        <div className="flex gap-3">
+          <button
+            onClick={again}
+            className="rounded-full bg-black px-5 py-2.5 text-sm font-medium text-white active:scale-95 dark:bg-white dark:text-black"
+          >
+            Again
+          </button>
+          <button
+            onClick={onExit}
+            className="rounded-full bg-black/5 px-5 py-2.5 text-sm font-medium active:scale-95 dark:bg-white/10"
+          >
+            Back
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Small mirrored camera preview with the tracked hand drawn on top (selfie view). */
+function drawPreview(c: HTMLCanvasElement, video: HTMLVideoElement, hand: Hand | null) {
+  const ctx = c.getContext('2d')
+  if (!ctx || !video.videoWidth) return
+  const { width: w, height: h } = c
+  ctx.save()
+  ctx.translate(w, 0)
+  ctx.scale(-1, 1)
+  ctx.drawImage(video, 0, 0, w, h)
+  if (hand) {
+    ctx.strokeStyle = '#34c759'
+    ctx.lineWidth = 2
+    for (const { start, end } of HAND_EDGES) {
+      ctx.beginPath()
+      ctx.moveTo(hand[start].x * w, hand[start].y * h)
+      ctx.lineTo(hand[end].x * w, hand[end].y * h)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+}
+
+const LABELS: Record<string, [string, (v: number) => string]> = {
+  reaction_ms: ['Reaction to gusts', (v) => `${Math.round(v)} ms`],
+  reaction_cv: ['Reaction variability', (v) => `${Math.round(v * 100)}%`],
+  smoothness: ['Hand-like motion', (v) => v.toFixed(2)],
+  corrections: ['Corrections after gust', (v) => v.toFixed(1)],
+  exploration: ['Exploring at start', (v) => `${Math.round(v * 100)}%`],
+  env_flags: ['Suspicious environment', (v) => `${v} flag${v === 1 ? '' : 's'}`],
+  gusts_noticed: ['Gusts noticed', (v) => `${v} / 5`],
+  on_target: ['Time on target', (v) => `${Math.round(v * 100)}%`],
+}
+
+const VERDICT = {
+  human: ['Human', 'Late, uneven, slightly clumsy reactions — very human.', 'text-green-600'],
+  bot: ['Bot', 'Too fast, too regular or too jittery to be a person.', 'text-red-500'],
+  unsure: [
+    'Not sure',
+    'Could be either — a real system would ask for one more challenge.',
+    'text-amber-500',
+  ],
+} as const
+
+function Result({ verdict }: { verdict: Verdict }) {
+  const [title, line, color] = VERDICT[verdict.verdict]
+  return (
+    <div className="w-full max-w-xs rounded-2xl bg-black/5 p-5 dark:bg-white/10">
+      <div className="flex items-baseline justify-between">
+        <span className={`text-2xl font-semibold ${color}`}>{title}</span>
+        <span className="font-mono text-sm opacity-60">
+          {Math.round(verdict.human_score * 100)}% human
+        </span>
+      </div>
+      <p className="mt-1 text-sm opacity-70">{line}</p>
+      <dl className="mt-4 grid grid-cols-2 gap-y-1.5 text-sm">
+        {Object.entries(verdict.signals)
+          .filter(([k]) => k in LABELS)
+          .map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="opacity-60">{LABELS[k][0]}</dt>
+              <dd className="text-right font-mono">{LABELS[k][1](v)}</dd>
+            </div>
+          ))}
+      </dl>
+    </div>
+  )
+}

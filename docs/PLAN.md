@@ -1,0 +1,122 @@
+# Battle plan
+
+> Updated 12-05 15:50. Deadline **12-06 11:30**. Change it as you go, it's not sacred.
+> Claude: read this before building anything new. The API contract lives in [`API.md`](API.md).
+
+## The pitch in one line
+
+**A CAPTCHA you don't solve once — a hidden trust factor you build by living like a human.**
+The **0roboros** Android app collects human signals over time (how you play, your daily routine, the
+people you meet). Sites ask "is this a human?" via a QR code and get a decision, not a puzzle.
+Bots get a fake "success" (tarpit), never a clear "no".
+
+## Team & devices
+
+| role | owns | laptop | phone |
+|---|---|---|---|
+| **P1 — Backend & trust** | `backend/` | Mac | iPhone |
+| **P2 — Games & web pages** | `frontend/` | Windows/Linux | iPhone |
+| **P3 — Android app** | `mobile/` | Windows/Linux | **Android = the demo phone** |
+
+Decided: **Android only** for the app (Android Studio runs on every laptop, BLE advertising works,
+`mocked` GPS flag exists). iPhones test the web pages in Safari through the tunnel, and one of them
+can act as the second BLE device (nRF Connect app advertising our service UUID) if we can't borrow
+a second Android.
+
+## What we build
+
+| # | Feature | Owner | Must / Nice |
+|---|---|---|---|
+| 1 | Android app (Expo) with games in a full-screen WebView | P3 | must |
+| 2 | Device registration + biometric gate (fingerprint / face unlock) | P3 + P1 | must |
+| 3 | QR verification flow: site shows QR → app scans → plays → site gets decision | P1 + P2 + P3 | must |
+| 4 | Trust engine (hidden score per device) + decision + tarpit | P1 | must |
+| 5 | Tutorial = tilt-ball with hand (works) → first trust data ("enrollment") | P2 | must |
+| 6 | Second game: catch the falling sword, with feints | P2 | must |
+| 7 | GPS every 15 min, summarised **on the phone**, only scores sent | P3 + P1 | must |
+| 8 | Fictional bank demo page **"Lumen Bank"** (transfer protected by our QR) — no real bank branding | P2 | must |
+| 9 | Judge dashboard: trust breakdown, sessions, tarpitted bots | P2 + P1 | must |
+| 10 | Demo seed: a "human" device with ~7 days of history + a bot device | P1 | must |
+| 11 | Bluetooth proximity: rotating IDs → "met N real people" | P3 | **go/no-go at 20:00** → else QR vouch |
+| 12 | Leaderboard | P2 | nice |
+| 13 | IP country vs device timezone (catches VPNs) | P1 | nice |
+
+**Roadmap slide only:** iOS app, device attestation (Play Integrity), LAN/online multiplayer, continuous GPS.
+
+## Architecture
+
+```
+Lumen Bank (/bank, laptop) ──POST /api/sessions──▶ FastAPI ◀──signals (GPS, BLE)── 0roboros app (Android)
+     ▲  shows QR, polls status                        │  trust engine                 │ scans QR, biometrics
+     └────────── shown_as: success/denied ◀───────────┤                               ▼
+                                                      └── challenge/verify ◀── WebView: /play?session=…
+Judge dashboard (/judge) ◀── trust breakdown ─────────┘
+```
+
+One FastAPI app serves API + web pages behind **one public HTTPS URL** (camera in WebView needs HTTPS).
+
+## Tasks
+
+**P1 — Backend & trust (`backend/`)**
+1. Stable HTTPS URL for everyone (tunnel on the Mac, or deploy) + SPA fallback so `/bank`, `/judge`, `/play` survive refresh — **first, others depend on it**
+2. SQLite + SQLModel: `devices`, `game_results`, `sessions`, `location_days`, `ble_contacts`, `rotating_ids`
+3. Endpoints from `API.md`; link `/api/verify` to device + session
+4. `app/trust/engine.py` (score 0–100 + one reason per part) and `app/trust/decide.py` (bands + tarpit)
+5. `scripts/seed_demo.py`: "human" device with 7 days of history, "bot" device
+6. Later: tune game thresholds on real recordings from P2
+
+**P2 — Games & web pages (`frontend/`)**
+1. Simple routing: `/` (current), `/play`, `/bank`, `/judge`
+2. `/play?session=` for the WebView: reads `window.OROBOROS.token`, runs tutorial or sword, verifies with the session, `postMessage` done/error
+3. Sword-catch with feints (`games/sword-catch/` + `backend/app/scoring/sword.py`, `add-challenge` skill) — coordinate the scorer file with P1
+4. `/bank`: Lumen Bank, transfer form → create session → QR (`qrcode` npm) → poll → show `shown_as`
+5. `/judge`: devices, trust parts with reasons, sessions incl. tarpitted
+6. Record real people at the event (telemetry export) for P1
+
+**P3 — Android app (`mobile/`)** — see `mobile/README.md`
+1. **First:** Android Studio + USB debugging → `npx expo run:android` works on the Android phone (slow first build)
+2. First launch: permissions (camera, location "always", Bluetooth, biometrics) → `POST /api/devices` → token in SecureStore
+3. Scan QR (`expo-camera`) → `claim` → biometric confirm → if challenge: WebView `/play?session=` with injected token
+4. Background location every 15 min (`expo-location` + `expo-task-manager`), summarise on the phone, send daily summary; count `mocked` samples
+5. BLE (`react-native-ble-plx` scan + an advertiser lib): rotating ID every 15 min → `/api/signals/rotating-id`, contacts → `/api/signals/ble`. **Not working by 20:00 → cut**, do QR vouch instead
+
+## How we integrate
+
+- **Contract first:** `docs/API.md` is agreed by 16:15. Until real endpoints exist, P2/P3 work against
+  stubs (P1 ships stub endpoints returning fixed JSON in the first hour).
+- **Own your folder.** Touching someone else's folder → tell them first. Shared files: `docs/API.md`,
+  `backend/app/models.py`, `frontend/src/lib/api.ts`, `mobile/src/api.ts` — change via the `api-contract` skill.
+- **Git:** everyone on `main`, small commits, `git pull --rebase` before every push, push at least hourly.
+  Never commit `.env`, `node_modules`, `.venv`, `android/`.
+- **Integration checkpoints** (`integration-check` skill): 18:30 (each part alone), **21:00 end-to-end**, 01:00, 08:30.
+
+## Timeline
+
+| when | milestone |
+|---|---|
+| 15:50 | repo on GitHub, everyone cloned; P3 starts Android Studio install |
+| 16:15 | `API.md` agreed; P1 posts the HTTPS URL + stub endpoints |
+| 18:30 | each part works alone (backend via curl, `/bank` + `/play` in browser, app on phone reaches `/api/health`) |
+| 20:00 | **BLE go/no-go** |
+| 21:00 | **end-to-end**: bank → QR → phone → game → decision on the bank page |
+| 01:00 | tarpit, judge dashboard, seed data, sword game |
+| night | sleep in shifts (3–4 h each) |
+| 08:30 | **feature freeze** — bugs only |
+| 08:30–11:00 | pitch deck, 2 demo rehearsals, **record a backup demo video** |
+| 11:30 | submit |
+
+## Demo script (3 min)
+
+1. Lumen Bank on the projector → "Transfer €500" → QR.
+2. Android phone scans → biometric → hand game → passes → transfer done on the projector.
+3. Sneaky bot tries → bank says "success" → judge dashboard: **tarpitted**.
+4. Judge dashboard: why the human is trusted (games, routine, people met) — no raw GPS stored.
+5. Honest limits + roadmap (attestation, iOS, opt-in).
+
+## Risks
+
+- **One Android phone** → second BLE device: borrow one, or nRF Connect on an iPhone.
+- **Android Studio download** on event Wi-Fi (several GB) → Plan B: EAS cloud build (`mobile/README.md`).
+- **HTTPS URL changes** with quick tunnels → app reads `EXPO_PUBLIC_API_URL`; restart Metro after changing.
+- **Privacy** (bank jury): coordinates never leave the phone; scores only; user can delete their data.
+- **Live demo fails** → backup video.

@@ -1,0 +1,20 @@
+@import 'tailwindcss';
+
+:root {
+  font-family: -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: light dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  /* stop pull-to-refresh / rubber-band scrolling while playing tilt games */
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}

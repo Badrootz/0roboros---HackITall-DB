@@ -1,0 +1,33 @@
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+frontend/dist/
+frontend/public/mediapipe/
+frontend/public/models/
+
+# secrets / local
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+*.db
+
+# os / editors
+.DS_Store
+.idea/
+.vscode/
+
+# local
+Claude outputs/
+strip.png
+
+# mobile (Expo)
+.expo/
+mobile/ios/
+mobile/android/
