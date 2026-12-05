@@ -23,7 +23,7 @@ Source of truth: `backend/app/models.py` (Python) mirrored by `frontend/src/lib/
 | `motion` | `ax, ay, az` (m/s², incl. gravity) | `devicemotion` |
 | `key` | `key, down` | keydown / keyup |
 | `game` | game-specific state the scorer needs, e.g. `ballX, targetX, gust` | the game loop |
-| `frame` | `bx, by` ball, `ux, uy` cursor/tilt (per animation frame) | tilt-ball loop |
+| `frame` | tilt-ball: `bx, by` ball, `ux, uy` cursor/tilt · sword: `ux` sheath x, `sx` sword x (9 = none) — per animation frame | game loops |
 | `hand` | `x0..x20, y0..y20` (21 hand landmarks, 0..1 of the camera frame) | `lib/hand.ts` |
 | `env` | `webdriver, software_gpu, virtual_camera` (bools) | once at game start |
 

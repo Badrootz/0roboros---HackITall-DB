@@ -4,6 +4,7 @@ Short log, newest on top. Anything here can be reversed — just add a new line 
 
 | date | decision | why |
 |---|---|---|
+| 12-05 | Sword game: 6 swords alternate sides, 2 seeded feints (wind throws the sword mid-fall); score = reaction + turning after feint + variability + residual-jitter smoothness | every sword forces a move; feints expose reaction to surprise; residual jitter catches "add noise" bots (sim: human 20/20, both bots 20/20 caught). Thresholds untested on real people |
 | 12-05 | Commit messages follow the template in `CLAUDE.md` (area: what · how to try · For P1/P2/P3 · still missing) | teammates learn changes from `git log`, without asking |
 | 12-05 | Pitch framing: the **app** is the product (generic anti-bot/anti-AI human signal); Lumen Bank is only one example site | verification isn't bank-specific; bank fits the jury |
 | 12-05 | `/play` never shows the verdict, only "Thanks, all done" | tarpit rule: no feedback for bots |

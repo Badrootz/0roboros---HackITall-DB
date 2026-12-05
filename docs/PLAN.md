@@ -8,7 +8,7 @@
 | part | ✅ done | 🟡 next |
 |---|---|---|
 | **P1 backend** | health, challenge, verify (in-memory), tilt-ball scorer + sim · **stubs for every endpoint in `API.md` (🔶) + SPA fallback** | HTTPS URL for the team · step 2: SQLite + real devices/sessions/verify/signals (same shapes) · step 3: trust engine, tarpit, demo seed |
-| **P2 web** | `/` tilt-ball demo · `/bank` Lumen Bank (QR + polling) · `/play?session=` for the WebView (token, verify with session, `postMessage`, no verdict shown) · `/judge` dashboard · `?mock` fake backend | sword game, `/play` picks the game by `challenge_kind`, swap mock → real endpoints, record real players |
+| **P2 web** | `/` tilt-ball demo · `/bank` Lumen Bank (QR + polling) · `/play?session=` for the WebView (token, verify with session, `postMessage`, no verdict shown) · `/judge` dashboard · `?mock` fake backend · **sword game** (+ scorer `backend/app/scoring/sword.py`, tests) · `/play?…&kind=sword` | swap mock → real endpoints, record real players, tune thresholds |
 | **P3 app** | Expo skeleton reaching `/api/health` | dev build on the phone, onboarding + token, QR scan → claim → biometric → WebView, GPS summary, BLE |
 
 How to see the web part without a backend: `/bank?mock` (two "mock:" buttons under the QR fake a human
@@ -80,8 +80,8 @@ One FastAPI app serves API + web pages behind **one public HTTPS URL** (camera i
 
 **P2 — Web, demo & pitch (`frontend/` + everything the jury sees)**
 1. ✅ Simple routing: `/` (current), `/play`, `/bank`, `/judge` (`src/App.tsx` + `src/pages/`)
-2. ✅ `/play?session=` for the WebView: reads `window.OROBOROS.token`, runs tilt-ball, verifies with the session, `postMessage` done/error — 🟡 pick sword vs tilt-ball
-3. 🟡 Sword-catch with feints (`games/sword-catch/` + `backend/app/scoring/sword.py`, `add-challenge` skill) — coordinate the scorer file with P1
+2. ✅ `/play?session=&kind=` for the WebView: reads `window.OROBOROS.token`, runs tilt-ball or sword, verifies with the session, `postMessage` done/error
+3. ✅ Sword with feints (`games/sword/` + `backend/app/scoring/sword.py` + `tests/test_sword.py`, sim: `python -m tests.sim_sword`)
 4. ✅ `/bank`: Lumen Bank, transfer form → create session → QR (`qrcode` npm) → poll → show `shown_as`
 5. ✅ `/judge`: devices, trust parts with reasons, sessions incl. tarpitted (polls every 2 s)
 6. 🟡 Record 10–15 real people at the event (telemetry export) so P1 tunes thresholds on real data

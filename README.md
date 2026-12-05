@@ -92,9 +92,9 @@ Open http://localhost:5173. Python too old on Mac? `brew install python@3.12` �
 
 | page | what | try it |
 |---|---|---|
-| `/` | tilt-ball game demo (human vs bots) | http://localhost:5173 |
+| `/` | game demo — pick *Ball in the wind* or *Catch the sword*, play or watch bots | http://localhost:5173 |
 | `/bank` | **Lumen Bank** (fictional) — transfer → QR → waits for the phone → result | http://localhost:5173/bank?mock |
-| `/play?session=…` | what the Android app opens in its WebView (game, no verdict shown) | http://localhost:5173/play?session=test |
+| `/play?session=…&kind=…` | what the Android app opens in its WebView (game, no verdict shown) | http://localhost:5173/play?session=test&kind=sword |
 | `/judge` | judge dashboard: hidden trust per device, tarpitted sessions | http://localhost:5173/judge?mock |
 
 `?mock` = fake backend in the browser for sessions + judge (until P1's endpoints exist). On `/bank?mock`

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type Verdict } from '../../lib/api'
 import {
+  drawPreview,
   environmentFlags,
-  HAND_EDGES,
   palmCenter,
   startHandTracker,
-  type Hand,
   type HandTracker,
 } from '../../lib/hand'
 import { createRecorder } from '../../lib/telemetry'
@@ -378,30 +377,10 @@ export default function TiltBall({ player, onExit, session, onVerdict, onError }
   )
 }
 
-/** Small mirrored camera preview with the tracked hand drawn on top (selfie view). */
-function drawPreview(c: HTMLCanvasElement, video: HTMLVideoElement, hand: Hand | null) {
-  const ctx = c.getContext('2d')
-  if (!ctx || !video.videoWidth) return
-  const { width: w, height: h } = c
-  ctx.save()
-  ctx.translate(w, 0)
-  ctx.scale(-1, 1)
-  ctx.drawImage(video, 0, 0, w, h)
-  if (hand) {
-    ctx.strokeStyle = '#34c759'
-    ctx.lineWidth = 2
-    for (const { start, end } of HAND_EDGES) {
-      ctx.beginPath()
-      ctx.moveTo(hand[start].x * w, hand[start].y * h)
-      ctx.lineTo(hand[end].x * w, hand[end].y * h)
-      ctx.stroke()
-    }
-  }
-  ctx.restore()
-}
-
 const LABELS: Record<string, [string, (v: number) => string]> = {
-  reaction_ms: ['Reaction to gusts', (v) => `${Math.round(v)} ms`],
+  reaction_ms: ['Reaction time', (v) => `${Math.round(v)} ms`],
+  retarget_ms: ['Turning after a feint', (v) => `${Math.round(v)} ms`],
+  catches: ['Swords caught', (v) => `${v} / 6`],
   reaction_cv: ['Reaction variability', (v) => `${Math.round(v * 100)}%`],
   smoothness: ['Hand-like motion', (v) => v.toFixed(2)],
   corrections: ['Corrections after gust', (v) => v.toFixed(1)],
@@ -421,7 +400,7 @@ const VERDICT = {
   ],
 } as const
 
-function Result({ verdict }: { verdict: Verdict }) {
+export function Result({ verdict }: { verdict: Verdict }) {
   const [title, line, color] = VERDICT[verdict.verdict]
   return (
     <div className="w-full max-w-xs rounded-2xl bg-black/5 p-5 dark:bg-white/10">

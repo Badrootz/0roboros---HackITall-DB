@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Sword from '../games/sword/Sword'
 import TiltBall, { type Player } from '../games/tilt-ball/TiltBall'
 import { api } from '../lib/api'
 import { preloadHandModel } from '../lib/hand'
@@ -8,7 +9,14 @@ import { hasTouch, isSecure, requestMotionPermission } from '../lib/telemetry'
 // `?dev` in the URL shows the old mouse / phone-tilt modes for testing.
 const DEV = new URLSearchParams(location.search).has('dev')
 
+type Game = 'tilt-ball' | 'sword'
+const GAMES: [Game, string][] = [
+  ['tilt-ball', 'Ball in the wind'],
+  ['sword', 'Catch the sword'],
+]
+
 export default function Home() {
+  const [game, setGame] = useState<Game>('tilt-ball')
   const [player, setPlayer] = useState<Player | null>(null)
   const [backend, setBackend] = useState('checking…')
 
@@ -30,7 +38,15 @@ export default function Home() {
   return (
     <main className="flex min-h-full flex-col items-center justify-center gap-8 p-6">
       {player ? (
-        <TiltBall key={player} player={player} onExit={() => setPlayer(null)} />
+        game === 'sword' ? (
+          <Sword
+            key={player}
+            player={player === 'tilt' ? 'pointer' : player}
+            onExit={() => setPlayer(null)}
+          />
+        ) : (
+          <TiltBall key={player} player={player} onExit={() => setPlayer(null)} />
+        )
       ) : (
         <>
           <header className="text-center">
@@ -39,6 +55,18 @@ export default function Home() {
               We don't check if you got it right — we check how you got it wrong.
             </p>
           </header>
+
+          <div className="flex rounded-full bg-black/5 p-1 text-sm dark:bg-white/10">
+            {GAMES.map(([id, label]) => (
+              <button
+                key={id}
+                onClick={() => setGame(id)}
+                className={`rounded-full px-4 py-1.5 font-medium ${game === id ? 'bg-white shadow-sm dark:bg-white/20' : 'opacity-60'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
           <div className="flex w-full max-w-xs flex-col gap-3">
             <button
@@ -58,9 +86,11 @@ export default function Home() {
                 <button onClick={() => setPlayer('pointer')} className={`${secondary} flex-1`}>
                   dev: mouse
                 </button>
-                <button onClick={playTilt} className={`${secondary} flex-1`}>
-                  dev: phone tilt
-                </button>
+                {game === 'tilt-ball' && (
+                  <button onClick={playTilt} className={`${secondary} flex-1`}>
+                    dev: phone tilt
+                  </button>
+                )}
               </div>
             )}
           </div>

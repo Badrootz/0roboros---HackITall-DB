@@ -123,3 +123,25 @@ export function environmentFlags(cameraLabel: string) {
     virtual_camera: /virtual|obs|manycam|snap camera|xsplit|droidcam/i.test(cameraLabel),
   }
 }
+
+/** Small mirrored camera preview with the tracked hand drawn on top (selfie view). */
+export function drawPreview(c: HTMLCanvasElement, video: HTMLVideoElement, hand: Hand | null) {
+  const ctx = c.getContext('2d')
+  if (!ctx || !video.videoWidth) return
+  const { width: w, height: h } = c
+  ctx.save()
+  ctx.translate(w, 0)
+  ctx.scale(-1, 1)
+  ctx.drawImage(video, 0, 0, w, h)
+  if (hand) {
+    ctx.strokeStyle = '#34c759'
+    ctx.lineWidth = 2
+    for (const { start, end } of HAND_EDGES) {
+      ctx.beginPath()
+      ctx.moveTo(hand[start].x * w, hand[start].y * h)
+      ctx.lineTo(hand[end].x * w, hand[end].y * h)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+}

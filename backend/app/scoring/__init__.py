@@ -8,12 +8,14 @@ from collections.abc import Callable
 
 from ..models import Challenge, TelemetryEvent, Verdict
 from .baseline import baseline
+from .sword import score_sword
 from .tilt_ball import score_tilt_ball
 
 Scorer = Callable[[Challenge, list[TelemetryEvent]], dict[str, float]]
 
 SCORERS: dict[str, Scorer] = {
     "tilt-ball": score_tilt_ball,
+    "sword": score_sword,
 }
 
 

@@ -29,7 +29,7 @@ Status: ✅ real · 🔶 stub (shape is final, returns fixed data — code again
 bank (/bank)        POST /api/sessions                 → shows QR with qr_url
 app                 scans QR → POST /api/sessions/{id}/claim
   decision=allow     → biometric confirm → done
-  decision=challenge → WebView {base}/play?session={id} → game → POST /api/verify (with session) → done
+  decision=challenge → WebView {base}/play?session={id}&kind={challenge_kind} → game → POST /api/verify (with session) → done
 bank                polls GET /api/sessions/{id} until status is final
 ```
 
@@ -48,13 +48,13 @@ bank                polls GET /api/sessions/{id} until status is final
 ## Games
 | | |
 |---|---|
-| ✅ `GET /api/challenge?kind=tilt-ball` | → `{"id", "kind", "seed", "expires_at"}` · 🟡 add `&session={id}` |
+| ✅ `GET /api/challenge?kind=tilt-ball` (or `kind=sword`, ✅ scorer exists) | → `{"id", "kind", "seed", "expires_at"}` · 🟡 add `&session={id}` |
 | ✅ `POST /api/verify` | `{"challenge_id", "telemetry": [{"t", "type", "data"}]}` → `{"challenge_id", "human_score", "verdict", "signals"}` · 🟡 add `"session_id"`, store result for the device, update session |
 
 Telemetry event types: see the `telemetry-format` skill.
 
 ### WebView ↔ app messages (P2 ↔ P3) — ✅ web side done (`frontend/src/pages/Play.tsx`)
-`/play?session={id}` runs the game, then calls
+`/play?session={id}&kind={challenge_kind}` runs that game (`tilt-ball` or `sword`; missing/unknown → `tilt-ball`), then calls
 `window.ReactNativeWebView?.postMessage(JSON.stringify({"type": "done", "verdict": …, "session_id": …}))`.
 The app closes the WebView on `done`. On error: `{"type": "error", "message": …}`.
 The app injects `window.OROBOROS = {"token": "<device_token>"}` with `injectedJavaScriptBeforeContentLoaded`
