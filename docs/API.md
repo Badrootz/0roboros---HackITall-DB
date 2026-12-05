@@ -34,6 +34,8 @@ bank                polls GET /api/sessions/{id} until status is final
 | 🟡 `GET /api/sessions/{id}` | → `{"status": "pending" \| "claimed" \| "allowed" \| "denied" \| "tarpit", "shown_as": "pending" \| "success" \| "denied"}` |
 | 🟡 `POST /api/sessions/{id}/claim` (device) | → `{"decision": "allow" \| "challenge" \| "step_up" \| "tarpit", "challenge_kind": "tilt-ball" \| "sword" \| null}` |
 
+- **Web side is ready** and calls exactly these shapes: `/bank` (create + poll every 1.5 s), `/play` (challenge
+  with `&session=`, verify with `session_id` + Bearer token). Until the backend has them, use `/bank?mock`.
 - `shown_as` is what the **site** may display. For `tarpit` it is `"success"` (fake). Only `/api/judge/*` reveals the truth.
 - `step_up` = play a game **and** "confirm in your bank app" (for the demo: game + biometric).
 - Sessions expire after 2 min. A session can be claimed by one device only.
@@ -46,12 +48,15 @@ bank                polls GET /api/sessions/{id} until status is final
 
 Telemetry event types: see the `telemetry-format` skill.
 
-### WebView ↔ app messages (P2 ↔ P3)
+### WebView ↔ app messages (P2 ↔ P3) — ✅ web side done (`frontend/src/pages/Play.tsx`)
 `/play?session={id}` runs the game, then calls
 `window.ReactNativeWebView?.postMessage(JSON.stringify({"type": "done", "verdict": …, "session_id": …}))`.
 The app closes the WebView on `done`. On error: `{"type": "error", "message": …}`.
 The app injects `window.OROBOROS = {"token": "<device_token>"}` with `injectedJavaScriptBeforeContentLoaded`
 (never put the token in the URL); the page sends it as `Authorization: Bearer …` to `/api/verify`.
+`/play` shows an intro with a **Start** button (camera starts on tap), then the game, then a neutral "Thanks, all
+done" — it never shows the verdict (a bot must not learn if it passed). Missing `?session=` → `{"type":"error"}` at once.
+WebView needs camera permission granted (`mediaCapturePermissionGrantType="grant"`, see `mobile/README.md`).
 
 ## Signals (app → backend) — summaries only, never raw coordinates
 | | |

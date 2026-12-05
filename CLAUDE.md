@@ -30,13 +30,29 @@ If code and docs disagree, trust the code and update the docs.
 
 ## Stack
 - `backend/` FastAPI (Python 3.11+). `app/main.py`; API in `app/routers/`; scoring in `app/scoring/`; trust in `app/trust/`.
-- `frontend/` Vite + React + TS + Tailwind. Games in `src/games/` on `<canvas>`; hand tracking `src/lib/hand.ts`; API client `src/lib/api.ts`.
+- `frontend/` Vite + React + TS + Tailwind. Pages in `src/pages/` (`Home` = `/`, `Bank` = `/bank`, `Play` = `/play`,
+  `Judge` = `/judge`), picked by a tiny path router in `src/App.tsx`. Games in `src/games/` on `<canvas>`; hand tracking
+  `src/lib/hand.ts`; API client `src/lib/api.ts`; fake backend for sessions + judge in `src/lib/mock.ts` (add `?mock` to the URL).
 - `mobile/` Expo (React Native, Android, dev build). See `mobile/CLAUDE.md`.
 - `bots/` our own attackers for testing and the demo.
 
+## Commit messages — teammates read them instead of asking
+Three people (and their Claudes) learn what changed **from `git log` only**. Every commit:
+```
+<area>: <what changed, short>            ← area = backend | frontend | mobile | docs | bots
+
+What works now + how to try it (URL / command).
+For P1: … / For P2: … / For P3: …   ← only if another role must do or know something
+Still missing / mocked: …
+```
+- One topic per commit. If the contract changed, say which endpoint/field and that `docs/API.md` is updated.
+- Write it in English (the docs are English). End with the attribution line Claude Code adds.
+- After pushing, the user may paste the "For P…" lines to the team chat — keep them self-contained.
+
 ## Commands
 Mac/Linux: `make dev` (8000 + 5173) · `make test` · `make demo` · `make tunnel` · `make bot` · `make mobile`.
-Windows (no make): see "Setup" in `README.md` for the raw commands.
+Windows (no make): see "Setup" in `README.md` for the raw commands. Before saying frontend work is done:
+`cd frontend && npm run build` (type-checks + builds). Backend: `cd backend && .venv\Scripts\python -m pytest -q`.
 
 ## Rules
 - Game state lives in canvas/JS only — never render positions/answers into the DOM (bots read the DOM).

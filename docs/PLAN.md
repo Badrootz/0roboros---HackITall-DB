@@ -1,11 +1,24 @@
 # Battle plan
 
-> Updated 12-05 15:50. Deadline **12-06 11:30**. Change it as you go, it's not sacred.
+> Updated 12-05 (P2 pages done; see Status). Deadline **12-06 11:30**. Change it as you go, it's not sacred.
 > Claude: read this before building anything new. The API contract lives in [`API.md`](API.md).
+
+## Status — update this when you finish something
+
+| part | ✅ done | 🟡 next |
+|---|---|---|
+| **P1 backend** | health, challenge, verify (in-memory), tilt-ball scorer + sim | stubs for devices/sessions/claim/judge, SPA fallback, HTTPS URL, SQLite, trust engine, seed |
+| **P2 web** | `/` tilt-ball demo · `/bank` Lumen Bank (QR + polling) · `/play?session=` for the WebView (token, verify with session, `postMessage`, no verdict shown) · `/judge` dashboard · `?mock` fake backend | sword game, `/play` picks the game by `challenge_kind`, swap mock → real endpoints, record real players |
+| **P3 app** | Expo skeleton reaching `/api/health` | dev build on the phone, onboarding + token, QR scan → claim → biometric → WebView, GPS summary, BLE |
+
+How to see the web part without a backend: `/bank?mock` (two "mock:" buttons under the QR fake a human
+phone or a tarpitted bot) and `/judge?mock` in a second tab.
 
 ## The pitch in one line
 
 **A CAPTCHA you don't solve once — a hidden trust factor you build by living like a human.**
+The product is the **app** (anti-bot / anti-AI human signal). Verification is generic — any site can ask;
+Lumen Bank is just *one example integration* for the demo (the jury is a bank).
 The **0roboros** Android app collects human signals over time (how you play, your daily routine, the
 people you meet). Sites ask "is this a human?" via a QR code and get a decision, not a puzzle.
 Bots get a fake "success" (tarpit), never a clear "no".
@@ -66,12 +79,12 @@ One FastAPI app serves API + web pages behind **one public HTTPS URL** (camera i
 6. Later: tune game thresholds on real recordings from P2
 
 **P2 — Games & web pages (`frontend/`)**
-1. Simple routing: `/` (current), `/play`, `/bank`, `/judge`
-2. `/play?session=` for the WebView: reads `window.OROBOROS.token`, runs tutorial or sword, verifies with the session, `postMessage` done/error
-3. Sword-catch with feints (`games/sword-catch/` + `backend/app/scoring/sword.py`, `add-challenge` skill) — coordinate the scorer file with P1
-4. `/bank`: Lumen Bank, transfer form → create session → QR (`qrcode` npm) → poll → show `shown_as`
-5. `/judge`: devices, trust parts with reasons, sessions incl. tarpitted
-6. Record real people at the event (telemetry export) for P1
+1. ✅ Simple routing: `/` (current), `/play`, `/bank`, `/judge` (`src/App.tsx` + `src/pages/`)
+2. ✅ `/play?session=` for the WebView: reads `window.OROBOROS.token`, runs tilt-ball, verifies with the session, `postMessage` done/error — 🟡 pick sword vs tilt-ball
+3. 🟡 Sword-catch with feints (`games/sword-catch/` + `backend/app/scoring/sword.py`, `add-challenge` skill) — coordinate the scorer file with P1
+4. ✅ `/bank`: Lumen Bank, transfer form → create session → QR (`qrcode` npm) → poll → show `shown_as`
+5. ✅ `/judge`: devices, trust parts with reasons, sessions incl. tarpitted (polls every 2 s)
+6. 🟡 Record real people at the event (telemetry export) for P1
 
 **P3 — Android app (`mobile/`)** — see `mobile/README.md`
 1. **First:** Android Studio + USB debugging → `npx expo run:android` works on the Android phone (slow first build)

@@ -49,6 +49,20 @@ make tunnel     # second terminal: HTTPS link for phones
 ```
 
 **Windows** (PowerShell, no `make`)
+
+Tools, once (then **close and reopen the terminal** so PATH updates):
+```powershell
+winget install OpenJS.NodeJS.LTS          # node + npm (web + app)
+winget install Cloudflare.cloudflared     # HTTPS tunnel for phones
+# only for building the Android app (P3, or anyone who builds it):
+winget install Microsoft.OpenJDK.17       # Gradle needs JDK 17 (not 21/23)
+winget install Google.AndroidStudio       # open it once → setup wizard downloads the Android SDK
+[Environment]::SetEnvironmentVariable("JAVA_HOME", "C:\Program Files\Microsoft\jdk-17.<version>-hotspot", "User")
+[Environment]::SetEnvironmentVariable("ANDROID_HOME", "$env:LOCALAPPDATA\Android\Sdk", "User")
+# + add %LOCALAPPDATA%\Android\Sdk\platform-tools to the user PATH (for adb)
+```
+
+Project:
 ```powershell
 # backend
 python -m venv backend\.venv
@@ -75,6 +89,19 @@ Open http://localhost:5173. Python too old on Mac? `brew install python@3.12` �
 | `make clean` | delete installed deps |
 
 ### Try the current demo (web)
+
+| page | what | try it |
+|---|---|---|
+| `/` | tilt-ball game demo (human vs bots) | http://localhost:5173 |
+| `/bank` | **Lumen Bank** (fictional) — transfer → QR → waits for the phone → result | http://localhost:5173/bank?mock |
+| `/play?session=…` | what the Android app opens in its WebView (game, no verdict shown) | http://localhost:5173/play?session=test |
+| `/judge` | judge dashboard: hidden trust per device, tarpitted sessions | http://localhost:5173/judge?mock |
+
+`?mock` = fake backend in the browser for sessions + judge (until P1's endpoints exist). On `/bank?mock`
+two buttons under the QR pretend a human phone or a bot scanned it — the bot is told "success" (tarpit),
+`/judge?mock` in another tab shows the truth.
+
+On `/`:
 - **Prove you're human ✋** → allow the camera, raise one hand. A blue ring follows your hand and pulls the ball like a weak magnet; wind pushes the ball, you pull against it. Video never leaves the browser.
 - **Bots:** *Watch a bot try* → `Bot`. *Sneaky bot* (fake 250 ms delay + jitter) → `Bot`.
 - Score = reaction delay to gusts, how uneven it is, hand-like vs. jittery motion, corrections, exploring at the start, environment checks.
@@ -86,7 +113,8 @@ Open http://localhost:5173. Python too old on Mac? `brew install python@3.12` �
 
 ```
 backend/     FastAPI — routers/ (API) · scoring/ (game scores) · trust/ (trust factor, to build) · models.py
-frontend/    Vite + React + TS + Tailwind — src/games/ (canvas games) · src/lib/ (api, hand tracking, telemetry)
+frontend/    Vite + React + TS + Tailwind — src/pages/ (Home, Bank, Play, Judge) · src/games/ (canvas games)
+             · src/lib/ (api, mock, hand tracking, telemetry)
 mobile/      Expo Android app "0roboros" (dev build)
 bots/        attackers we run against ourselves
 docs/        PLAN · API · BRIEF · DECISIONS · IDEAS
@@ -114,6 +142,9 @@ Already in the repo — run `claude` from the **root** (that's where the hooks l
 ## How we work
 
 - Everyone on `main`. Small commits, `git pull --rebase` before every push, push at least hourly.
+- **Commit messages explain themselves** (template in `CLAUDE.md`): what changed, how to try it, what the
+  other roles must know or do. Read `git log` after pulling — that's the team's changelog.
+- Finished something? Tick it in the **Status** table at the top of `docs/PLAN.md`.
 - Never commit `.env`, `node_modules/`, `.venv/`, `mobile/android/`.
 - Changed direction? One line in `docs/DECISIONS.md`, update this README.
 - Working demo > clean code. Feature freeze **08:30**.

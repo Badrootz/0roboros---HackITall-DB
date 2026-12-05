@@ -44,7 +44,8 @@ Install the APK on the phone, then `npm start` as usual. (Needs an `eas.json`: `
 1. **Onboarding** — explain + ask permissions → `POST /api/devices` → save token in SecureStore
 2. **Home** — "Verified device" status (never show the trust score), *Scan QR* button
 3. **Scan** — `expo-camera` barcode scan → `POST /api/sessions/{id}/claim` → biometric (`expo-local-authentication`)
-4. **Play** — `react-native-webview` on `${API_URL}/play?session=…`:
+4. **Play** — `react-native-webview` on `${API_URL}/play?session=…` (**web side ready**: shows Start → game →
+   "Thanks, all done"; test the WebView with any session id, e.g. `/play?session=test`):
    - `mediaCapturePermissionGrantType="grant"`, `allowsInlineMediaPlayback`, `javaScriptEnabled`
    - `injectedJavaScriptBeforeContentLoaded={"window.OROBOROS={token:'…'};true;"}`
    - `onMessage` → `{type:"done"|"error"}` → close

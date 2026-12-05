@@ -4,6 +4,11 @@ Short log, newest on top. Anything here can be reversed — just add a new line 
 
 | date | decision | why |
 |---|---|---|
+| 12-05 | Commit messages follow the template in `CLAUDE.md` (area: what · how to try · For P1/P2/P3 · still missing) | teammates learn changes from `git log`, without asking |
+| 12-05 | Pitch framing: the **app** is the product (generic anti-bot/anti-AI human signal); Lumen Bank is only one example site | verification isn't bank-specific; bank fits the jury |
+| 12-05 | `/play` never shows the verdict, only "Thanks, all done" | tarpit rule: no feedback for bots |
+| 12-05 | Web has a `?mock` fake backend (`frontend/src/lib/mock.ts`, localStorage) for sessions + judge | P2 can build/test before P1's endpoints; last-resort demo backup |
+| 12-05 | No router library — `App.tsx` switches on `location.pathname` | 4 pages, no nested routes; FastAPI needs SPA fallback for them |
 | 12-05 | **Trust factor** per device, hidden; sites get a decision; bots get tarpit (fake success) | longitudinal proof is much harder to fake than one puzzle; no feedback for attackers |
 | 12-05 | **0roboros Android app** (Expo dev build, Android Studio); games run in a WebView of our web pages | GPS/Bluetooth need native; Android Studio works on all 3 laptops; BLE advertising works on Android |
 | 12-05 | Verification via **QR** (site → app) | familiar from banking apps, easy to demo on a projector |
