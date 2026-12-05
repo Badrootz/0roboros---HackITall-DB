@@ -83,6 +83,7 @@ class LocationSummary(BaseModel):
     moving_minutes: int
     night_home: bool
     mocked_samples: int = 0
+    steps: int | None = Field(default=None, ge=0)  # pedometer daily total; None = not measured
 
 
 class BleContact(BaseModel):

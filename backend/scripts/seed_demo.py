@@ -72,6 +72,7 @@ def human_week(db: Session, device_id: str, rng: random.Random) -> list[str]:
         )
     )
     rotating = []
+    steps_rng = random.Random(device_id + "-steps")  # own rng: doesn't shift the other seeded values
     for i, day in enumerate(days):
         db.add(
             LocationDay(
@@ -83,6 +84,7 @@ def human_week(db: Session, device_id: str, rng: random.Random) -> list[str]:
                 moving_minutes=rng.randint(50, 130),
                 night_home=True,
                 mocked_samples=0,
+                steps=steps_rng.randint(3000, 9000),
             )
         )
         rid = "r_" + secrets.token_hex(6)
@@ -186,6 +188,7 @@ def seed(db: Session, demo_device: str | None = None) -> dict[str, str]:
                 moving_minutes=0,
                 night_home=False,
                 mocked_samples=96,
+                steps=0,  # an emulator doesn't walk
             )
         )
     for i in range(3):

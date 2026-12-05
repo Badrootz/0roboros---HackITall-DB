@@ -34,6 +34,7 @@ export type LocationDaySummary = {
   moving_minutes: number
   night_home: boolean
   mocked_samples: number
+  steps?: number | null // daily total from the pedometer, >= 0; omit/null = not measured
 }
 export type BleContact = { peer_id: string; seen_at: string; rssi: number } // peer_id = their rotating id
 export type RotatingId = { rotating_id: string; valid_from: string }

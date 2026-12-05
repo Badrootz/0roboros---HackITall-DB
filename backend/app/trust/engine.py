@@ -51,6 +51,8 @@ GRACE_DAYS = 14  # new accounts: the people part ramps in over this many days
 NO_CONTACTS_VALUE = 0.3
 CLUSTER_SPAN = timedelta(hours=1)
 STALE_GAMES_FACTOR = 0.5  # last game older than 7 days
+STEPS_FOR_FULL = 5000  # routine: daily steps that count as fully "walks around like a human"
+STEPS_SHARE = 0.2  # routine = 0.8 × location routine + 0.2 × steps (only when steps were measured)
 
 Part = tuple[float, str]
 
@@ -194,10 +196,17 @@ def _routine(db: Session, device: Device) -> Part:
     regularity = sum(d.regularity for d in days) / len(days)
     nights = sum(d.night_home for d in days)
     value = 0.4 * coverage + 0.4 * regularity + 0.2 * nights / len(days)
-    return value, (
+    reason = (
         f"{len(days)}/7 days with data, regularity {regularity:.2f}, "
         f"home at night {nights}/{len(days)}"
     )
+    # Pedometer steps (newer app builds only): days without steps change nothing — no penalty.
+    stepped = [d.steps for d in days if d.steps is not None]
+    if stepped:
+        steps_part = sum(min(s / STEPS_FOR_FULL, 1.0) for s in stepped) / len(stepped)
+        value = (1 - STEPS_SHARE) * value + STEPS_SHARE * steps_part
+        reason += f", ~{round(sum(stepped) / len(stepped), -2):.0f} steps/day"
+    return value, reason
 
 
 def _age_days(device: Device) -> float:

@@ -72,6 +72,7 @@ class LocationDay(SQLModel, table=True):
     moving_minutes: int
     night_home: bool
     mocked_samples: int = 0
+    steps: int | None = None  # pedometer daily total; None = phone didn't measure
     created_at: datetime = Field(default_factory=now)
 
 
@@ -103,11 +104,13 @@ def init_db() -> None:
     _add_missing_columns()
 
 
-def _add_missing_columns() -> None:
-    """create_all doesn't alter existing tables: add columns introduced after a DB was created."""
-    added = {"sessions": {"decided_at": "DATETIME"}}
-    insp = inspect(engine)
-    with engine.begin() as conn:
+def _add_missing_columns(eng=None) -> None:
+    """create_all doesn't alter existing tables: add columns introduced after a DB was created.
+    Keeps existing rows (the DB on the shared-URL Mac has real phone data — never wipe it)."""
+    eng = eng or engine
+    added = {"sessions": {"decided_at": "DATETIME"}, "location_days": {"steps": "INTEGER"}}
+    insp = inspect(eng)
+    with eng.begin() as conn:
         for table, cols in added.items():
             have = {c["name"] for c in insp.get_columns(table)}
             for name, sql_type in cols.items():
