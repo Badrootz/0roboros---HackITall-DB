@@ -99,6 +99,13 @@ class RotatingId(BaseModel):
     valid_from: datetime
 
 
+class Onboarding(BaseModel):
+    games_done: int  # capped at games_needed
+    games_needed: int
+    done: bool
+    next_kind: Literal["tilt-ball", "sword"] | None = None  # null once done
+
+
 class Ack(BaseModel):
     ok: bool = True
 

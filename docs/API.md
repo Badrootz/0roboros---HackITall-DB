@@ -9,10 +9,9 @@ Device calls send `Authorization: Bearer <device_token>`.
 
 Status: ✅ real · 🔶 stub (shape is final, returns fixed data — code against it now) · 🟡 to build
 
-> **Backend is real (12-05, step 2):** SQLite (`backend/data/oroboros.db`), device tokens (hash only),
-> sessions with 2-min expiry, game results + signals stored per device. Claim decision is still simple
-> (no games yet or last verdict `unsure` → `challenge` + `tilt-ball`; last verdict `bot` → `tarpit`; otherwise `allow`) until the
-> trust engine lands (step 3).
+> **Backend is real (12-05, step 3 + friendly rules):** SQLite (`backend/data/oroboros.db`), device tokens (hash only),
+> sessions with 2-min expiry, game results + signals stored per device, **trust engine** decides at claim
+> (see "Trust engine" below). Demo data: `cd backend && .venv/bin/python -m scripts.seed_demo [--device d_xxx]`.
 > Web pages `/bank`, `/judge`, `/play` survive refresh (SPA fallback in `main.py`, demo mode).
 
 ## Health
@@ -24,6 +23,15 @@ Status: ✅ real · 🔶 stub (shape is final, returns fixed data — code again
 | | |
 |---|---|
 | ✅ `POST /api/devices` | `{"platform": "android", "model": "Pixel 7"}` → `{"device_id": "d_…", "device_token": "…"}` (token shown once; app keeps it in SecureStore behind biometrics) |
+| ✅ `GET /api/devices/me/onboarding` (device) | → `{"games_done": 1, "games_needed": 3, "done": false, "next_kind": "sword"}` (`next_kind` null once done). Tutorial progress only — never the trust score |
+
+### Onboarding (tutorial) — backend ✅ · web 🟡 · app 🟡
+A new device plays **3 short games** (tilt-ball, sword, tilt-ball) right after registering, presented as
+"learn how 0roboros works", not as a test. They are normal games **without a session**: `GET /api/challenge?kind={next_kind}`
+then `POST /api/verify` with the device Bearer and no `session_id` → stored for the device.
+- app (P3): after register, loop `GET /api/devices/me/onboarding` → open WebView `/play?onboarding=1&kind={next_kind}` until `done`.
+- web (P2): `/play?onboarding=1` = same game, no `?session=` required, verify without `session_id`, then `postMessage({"type": "done"})`.
+- an `unsure` in the tutorial doesn't count against the device; claims before the tutorial is done get `challenge`.
 
 ## Verification sessions (QR flow)
 ```
@@ -57,7 +65,7 @@ bank                polls GET /api/sessions/{id} until status is final
 | | |
 |---|---|
 | ✅ `GET /api/challenge?kind=tilt-ball` (or `kind=sword`) | → `{"id", "kind", "seed", "expires_at"}` · ✅ `&session={id}` (session must be `claimed`; kind defaults to its `challenge_kind`; **needs the claiming device's Bearer**) |
-| ✅ `POST /api/verify` | `{"challenge_id", "telemetry": [{"t", "type", "data"}]}` → `{"challenge_id", "human_score", "verdict", "signals"}` · ✅ optional `"session_id"` + optional device Bearer: result stored for the device; session → `allowed` (human) / `denied` (unsure) / `tarpit` (bot) |
+| ✅ `POST /api/verify` | `{"challenge_id", "telemetry": [{"t", "type", "data"}]}` → `{"challenge_id", "human_score", "verdict", "signals"}` · ✅ optional `"session_id"` + optional device Bearer: result stored for the device; session → `allowed` (human) / `denied` (unsure, or a bot verdict we're not sure of) / `tarpit` (**sure** bot, see below) |
 
 Telemetry event types: see the `telemetry-format` skill.
 
@@ -83,11 +91,36 @@ All three answer `{"ok": true}` and are stored for the device. Location: one row
 ## Judge dashboard (web, demo only)
 | | |
 |---|---|
-| ✅ `GET /api/judge/devices` | → `[{"device_id", "label", "trust": 0-100, "decision", "parts": {"games": {"value": 0.8, "reason": "…"}, …}, "sessions": [...]}]` — for now `trust` = mean game `human_score` × 100; `routine`/`people` only count data (value 0) until the trust engine |
+| ✅ `GET /api/judge/devices` | → `[{"device_id", "label", "trust": 0-100, "decision", "parts": {"games": {"value": 0.8, "reason": "…"}, …}, "sessions": [...]}]` — `trust` and `parts` come from the trust engine (`backend/app/trust/engine.py`) |
 
-- `parts` keys the web knows labels for: `games`, `routine`, `people`, `device` (others are shown by key). `value` is 0–1.
+- `parts` keys (in this order): `games`, `routine`, `people`, `device`, `consistency`, `env`. `value` is 0–1.
+  The web has labels for the first four; `consistency` and `env` are new (shown by key until P2 adds labels).
+- `label` = the device `model` (seed: "Ana", "Mihai", "Ioana", "Emulator bot", "New phone").
 - each item of `sessions` (newest first): `{"session_id", "site", "action", "status", "shown_as", "created_at"}`
 - web page: `/judge` (add `?mock` for fake data while this endpoint doesn't exist; `/bank?mock` too)
 
-## Trust decision bands
-`≥ 75 allow` · `40–75 challenge` · `20–40 step_up` · `< 20` or last verdict `bot` → `tarpit`
+## Trust engine (backend only — never shown to users or sites)
+Score 0–100 = weighted parts × penalties:
+
+| part | weight | from |
+|---|---|---|
+| `games` | 0.35 | last ~10 games, newer weigh more (`human_score`); `unsure` games in the 3-game tutorial are not counted |
+| `routine` | 0.20 | `location_days` of the last 7 days: days with data, avg regularity, home at night |
+| `people` | 0.15 | **reciprocal** BLE contacts in the last 7 days (the other phone saw our `rotating_id` within ±30 min), each worth the peer's own trust without its `people` part (2 trusted people = full); phones all created within one hour that only see each other → ×0.3, "suspicious". **Met nobody** → 0.3 (neutral), and for new accounts this part ramps in over 14 days (0% on day 0, 50% on day 7). **Only unconfirmed contacts** → 0 at full weight (never graced) |
+| `device` | 0.10 | days since registration (full at 7) + `allowed` sessions (full at 5) |
+| `consistency` | 0.10 | neutral 0.5 for now |
+| `env` | 0.10 | 1 if no game had `env_flags` and no day had `mocked_samples`, else 0 |
+
+Penalties, ×0.3 each: a **sure** bot verdict in the last 7 days · any mocked GPS · any game `env_flags`.
+
+**Sure bot** = verdict `bot` **and** one of: `human_score ≤ 0.2` · `env_flags` in that game · mocked GPS on the
+device · the previous game was also `bot`. A bot verdict without any of these is treated as a clumsy human:
+session `denied`, next claim `step_up`.
+
+### Decision at claim
+1. last game is a **sure** bot → `tarpit` · last game is a bot verdict we're not sure of → `step_up`
+2. fewer than 3 games (tutorial not finished) → `challenge`
+3. otherwise by trust: `≥ 75 allow` · `40–75 challenge` · `< 40 step_up`
+
+So **only a sure bot is ever tarpitted** — low trust alone (new or clumsy human) means "play again".
+`challenge_kind` alternates `tilt-ball` / `sword` by number of games played.

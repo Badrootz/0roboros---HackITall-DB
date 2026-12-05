@@ -39,7 +39,7 @@ def test_bot_flow_ends_in_tarpit_shown_as_success():
     assert status(sid) == {"status": "pending", "shown_as": "pending"}
 
     claim = client.post(f"/api/sessions/{sid}/claim", headers=auth).json()
-    assert claim == {"decision": "challenge", "challenge_kind": "tilt-ball"}
+    assert claim["decision"] in ("challenge", "step_up") and claim["challenge_kind"]
     assert status(sid) == {"status": "claimed", "shown_as": "pending"}
 
     c = client.get(f"/api/challenge?session={sid}", headers=auth).json()
@@ -52,7 +52,7 @@ def test_bot_flow_ends_in_tarpit_shown_as_success():
     assert status(sid) == {"status": "tarpit", "shown_as": "success"}
     judged = {d["device_id"]: d for d in client.get("/api/judge/devices").json()}[device_id]
     assert judged["sessions"][0]["status"] == "tarpit"
-    assert judged["parts"]["games"]["reason"].endswith("bot")
+    assert "last verdict: bot" in judged["parts"]["games"]["reason"]
 
 
 def test_second_claim_is_409():
@@ -72,7 +72,7 @@ def test_device_endpoints_need_a_valid_token():
     assert client.post("/api/signals/rotating-id", json={}, headers=bad).status_code == 401
 
 
-def test_device_with_games_is_allowed_on_next_claim():
+def test_one_human_game_alone_is_not_enough_for_allow():
     _, auth = register()
     sid = new_session()
     client.post(f"/api/sessions/{sid}/claim", headers=auth)
@@ -87,8 +87,10 @@ def test_device_with_games_is_allowed_on_next_claim():
         },
     )
     sid2 = new_session()
-    assert client.post(f"/api/sessions/{sid2}/claim", headers=auth).json()["decision"] == "allow"
-    assert status(sid2) == {"status": "allowed", "shown_as": "success"}
+    # one good game but no routine / people / age yet → still has to play (next game: sword)
+    claim = client.post(f"/api/sessions/{sid2}/claim", headers=auth).json()
+    assert claim == {"decision": "challenge", "challenge_kind": "sword"}
+    assert status(sid2) == {"status": "claimed", "shown_as": "pending"}
 
 
 def test_another_device_cannot_play_my_session():
@@ -125,8 +127,8 @@ def test_signals_are_stored_per_device():
     assert client.post("/api/signals/rotating-id", json=rid, headers=auth).json() == {"ok": True}
 
     judged = {d["device_id"]: d for d in client.get("/api/judge/devices").json()}[device_id]
-    assert judged["parts"]["routine"]["reason"].startswith("1 days")  # same day replaced
-    assert judged["parts"]["people"]["reason"].startswith("2 distinct")
+    assert judged["parts"]["routine"]["reason"].startswith("1/7 days")  # same day replaced
+    assert "2 one-sided" in judged["parts"]["people"]["reason"]  # the peers never saw us back
 
 
 def test_caught_bot_is_tarpitted_on_next_claim():
@@ -210,5 +212,5 @@ def test_unsure_last_verdict_means_play_again():
         db.commit()
     sid = new_session()
     claim = client.post(f"/api/sessions/{sid}/claim", headers=auth).json()
-    assert claim == {"decision": "challenge", "challenge_kind": "tilt-ball"}
+    assert claim["decision"] in ("challenge", "step_up") and claim["challenge_kind"]
     assert status(sid) == {"status": "claimed", "shown_as": "pending"}

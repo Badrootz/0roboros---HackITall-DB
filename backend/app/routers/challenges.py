@@ -6,12 +6,14 @@ from ..auth import optional_device
 from ..db import Device, GameResult, VerifySession, get_db
 from ..models import Challenge, Verdict, VerifyRequest
 from ..scoring import score
+from ..trust.engine import sure_bot
 from .sessions import load_session
 
 router = APIRouter(prefix="/api", tags=["challenges"])
 
-# game verdict → final session status
-STATUS_FOR = {"human": "allowed", "unsure": "denied", "bot": "tarpit"}
+# game verdict → final session status. A bot verdict becomes a tarpit only when we're sure
+# (engine.sure_bot); otherwise it's a plain "denied" and the next claim asks for another game.
+STATUS_FOR = {"human": "allowed", "unsure": "denied", "bot": "denied"}
 
 
 def require_claimer(device: Device | None, sess: VerifySession) -> Device:
@@ -62,19 +64,19 @@ def verify(
         raise HTTPException(410, "challenge unknown, expired or already used")
     verdict = score(challenge, req.telemetry)
 
-    device_id = device.id if device else None
-    db.add(
-        GameResult(
-            device_id=device_id,
-            session_id=sess.id if sess else None,
-            kind=challenge.kind,
-            human_score=verdict.human_score,
-            verdict=verdict.verdict,
-            signals=verdict.signals,
-        )
+    result = GameResult(
+        device_id=device.id if device else None,
+        session_id=sess.id if sess else None,
+        kind=challenge.kind,
+        human_score=verdict.human_score,
+        verdict=verdict.verdict,
+        signals=verdict.signals,
     )
+    db.add(result)
+    db.flush()  # so sure_bot sees this game next to the earlier ones
     if sess is not None:
-        sess.status = STATUS_FOR[verdict.verdict]
+        sure = device is not None and sure_bot(db, device, result)
+        sess.status = "tarpit" if sure else STATUS_FOR[verdict.verdict]
         db.add(sess)
     db.commit()
     return verdict

@@ -3,9 +3,11 @@ import secrets
 from fastapi import APIRouter, Depends
 from sqlmodel import Session
 
-from ..auth import hash_token, new_token
+from ..auth import current_device, hash_token, new_token
 from ..db import Device, get_db
-from ..models import DeviceCreate, DeviceCreated
+from ..models import DeviceCreate, DeviceCreated, Onboarding
+from ..trust.decide import next_kind
+from ..trust.engine import ONBOARDING_GAMES, games_played
 
 router = APIRouter(prefix="/api", tags=["devices"])
 
@@ -22,3 +24,18 @@ def register_device(req: DeviceCreate, db: Session = Depends(get_db)) -> DeviceC
     db.add(device)
     db.commit()
     return DeviceCreated(device_id=device.id, device_token=token)  # token is shown only here
+
+
+@router.get("/devices/me/onboarding", response_model=Onboarding)
+def onboarding(
+    device: Device = Depends(current_device), db: Session = Depends(get_db)
+) -> Onboarding:
+    """Tutorial progress for the app (3 games). Shows progress only, never the trust score."""
+    played = games_played(db, device)
+    done = played >= ONBOARDING_GAMES
+    return Onboarding(
+        games_done=min(played, ONBOARDING_GAMES),
+        games_needed=ONBOARDING_GAMES,
+        done=done,
+        next_kind=None if done else next_kind(db, device),
+    )
