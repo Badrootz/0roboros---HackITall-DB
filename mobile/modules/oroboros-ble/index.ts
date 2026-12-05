@@ -23,6 +23,8 @@ export type OroborosBleNative = {
   openBatterySettings(): void
   /** Steps since reboot from the hardware step counter; null = no sensor / no permission / no answer. */
   stepCounter(): Promise<number | null>
+  /** Q18: hex sha256(ANDROID_ID + salt) — same phone after a reinstall → same device on the backend. */
+  hardwareId(salt: string): string | null
 }
 
 export const SERVICE_UUID = '6f726f62-6f72-6f73-2d62-6c652d763031'

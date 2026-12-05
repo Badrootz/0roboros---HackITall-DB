@@ -24,14 +24,14 @@ Status: ✅ real · 🔶 stub (shape is final, returns fixed data — code again
 |---|---|
 | ✅ `POST /api/devices` | `{"platform": "android", "model": "Pixel 7", "hardware_id": "…"}` → `{"device_id": "d_…", "device_token": "…", "relinked": false}` (token shown once; app keeps it in SecureStore behind biometrics) |
 
-**Re-link after reinstall** (`hardware_id` optional; backend ✅ · app 🟡): the app sends `hardware_id` = hex
+**Re-link after reinstall** (`hardware_id` optional; backend ✅ · app ✅): the app sends `hardware_id` = hex
 sha256(ANDROID_ID + app salt), 16–128 chars. The backend keeps only a keyed hash of it (`OROBOROS_HARDWARE_SECRET`).
 Known `hardware_id` → **same `device_id`** (history kept), new token, the old token answers `401`, `"relinked": true`.
 One `hardware_id` = one device (anti-farm: reinstalling can't mint fresh devices). Without `hardware_id` → a new device
 each time, as before. Honest limit: a script can invent hardware_ids — real proof of a phone is Play Integrity (parked).
 | ✅ `GET /api/devices/me/onboarding` (device) | → `{"games_done": 1, "games_needed": 3, "done": false, "next_kind": "sword"}` (`next_kind` null once done). Tutorial progress only — never the trust score |
 
-### Onboarding (tutorial) — backend ✅ · web 🟡 · app 🟡
+### Onboarding (tutorial) — backend ✅ · web 🟡 · app ✅
 A new device plays **3 short games** (tilt-ball, sword, tilt-ball) right after registering, presented as
 "learn how 0roboros works", not as a test. They are normal games **without a session**: `GET /api/challenge?kind={next_kind}`
 then `POST /api/verify` with the device Bearer and no `session_id` → stored for the device.

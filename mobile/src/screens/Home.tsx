@@ -4,6 +4,7 @@ import { Text } from 'react-native'
 import { api, type LocationDaySummary } from '../api'
 import { allowBackground, bleSupported, startBle, stopBle, subscribe, type BleState } from '../ble'
 import { API_URL, MOCK } from '../config'
+import { loadDevice } from '../device'
 import { isTracking, requestStepPermission, startTracking, todaySteps, todaySummary } from '../location'
 import { Button, Card, colors, Row, Screen, Title } from '../ui'
 
@@ -12,6 +13,7 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
   const [tracking, setTracking] = useState<boolean | null>(null)
   const [today, setToday] = useState<LocationDaySummary | null>(null)
   const [steps, setSteps] = useState<number | null>(null)
+  const [deviceId, setDeviceId] = useState('')
 
   async function refresh() {
     api
@@ -21,6 +23,7 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
     setTracking(await isTracking().catch(() => false))
     setToday(await todaySummary().catch(() => null))
     setSteps(await todaySteps().catch(() => null))
+    if (__DEV__) setDeviceId((await loadDevice().catch(() => null))?.device_id ?? '')
   }
 
   const [ble, setBle] = useState<BleState | null>(null)
@@ -94,6 +97,7 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
       <Text style={{ color: colors.muted, fontSize: 12 }}>
         {MOCK ? 'MOCK API · ' : ''}
         {API_URL || 'EXPO_PUBLIC_API_URL not set'}
+        {deviceId ? ` · ${deviceId}` : ''}
       </Text>
       <Button title="Refresh" kind="secondary" onPress={refresh} />
       <Button title="Forget this device (dev)" kind="secondary" onPress={onForget} />

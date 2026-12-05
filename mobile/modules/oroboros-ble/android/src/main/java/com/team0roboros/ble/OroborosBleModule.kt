@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import java.security.MessageDigest
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -94,6 +95,17 @@ class OroborosBleModule : Module() {
       val ok = runCatching { sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL, main) }.getOrDefault(false)
       if (!ok) return@AsyncFunction promise.resolve(null)
       main.postDelayed({ finish(null) }, 3_000)
+    }
+
+    /**
+     * Q18 re-link after reinstall: hex sha256(ANDROID_ID + salt). ANDROID_ID stays the same across reinstalls
+     * of an app signed with the same key, so the backend gives this phone back its device + history.
+     * Only this hash leaves the phone (the backend stores a keyed hash of it). null if Android has no id.
+     */
+    Function("hardwareId") { salt: String ->
+      val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+      if (androidId.isNullOrEmpty()) null
+      else MessageDigest.getInstance("SHA-256").digest((androidId + salt).toByteArray()).toHex()
     }
 
     Function("openBatterySettings") {
