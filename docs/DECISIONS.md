@@ -4,6 +4,16 @@ Short log, newest on top. Anything here can be reversed — just add a new line 
 
 | date | decision | why |
 |---|---|---|
+| 12-05 | Phone-farm rule (×0.3 on `people`) needs **≥ 3 devices** created within one hour that only see each other | two friends who install the app together and meet are normal; a pair gains little anyway (a contact is worth the peer's own trust) |
+| 12-05 | `people` = **reciprocal** BLE contacts only (both phones saw each other ±30 min), each counted once per 7 days, worth the peer's trust (2 trusted people = full); met nobody = neutral 0.3 + 14-day grace; only one-sided contacts = 0 | can't be faked by one phone claiming contacts; standing next to someone all day = one meeting; new users aren't punished |
+| 12-05 | BLE kept (Q5 passed with 2 Androids); native **foreground service**, runs with the app closed; rotating id = HMAC(daily key, 15-min slot) | QR vouch not needed; contacts only count if collected passively, like a real life |
+| 12-05 | Daily **step count** (phone pedometer) optional in the location summary; small part of `routine` (0.2 blend, full at 5000/day); missing = no penalty | cheap, privacy-friendly "a body carries this phone" signal; old app builds keep working |
+| 12-05 | **Re-link after reinstall:** optional `hardware_id` (sha256 of ANDROID_ID + app salt, hashed again with a server pepper) → same device, new token; one hardware id = one device | a reinstall must not orphan the history; also stops farming many accounts on one phone |
+| 12-05 | Tarpit only for a **sure** bot (bot verdict + score ≤ 0.2 / env flags / mocked GPS / two bot verdicts in a row); low trust alone → `challenge` / `step_up` | a clumsy or new human must never be silently blocked |
+| 12-05 | Tarpit hardened: public session shows only `shown_as`, claim never says tarpit (decoy game), session verify = `{"ok": true}`, same response timing; the truth goes server-to-server (`/api/siteverify`) | nothing a bot can reach reveals that it was caught |
+| 12-05 | Risk-based decisions: amount ≥ 1000 → game even when trusted; 20 % deterministic spot-check | trust shouldn't mean "never checked again"; high-value actions cost a game |
+| 12-05 | 3-game **tutorial** (enrollment) right after register; `unsure` games there don't count | first data without feeling like a test; baseline for `consistency` |
+| 12-05 | `make reset-demo` (backup + wipe + seed, `DEVICE=` keeps the demo phone logged in) | one command to a known `/judge` state before the demo |
 | 12-05 | Shared URL `https://oroboros.taila0b243.ts.net` via **Tailscale Funnel** from P1's Mac (`make share`); no deploy, SQLite stays local | fixed HTTPS URL, free, no interstitial (ngrok has one), no domain needed (Cloudflare named tunnel); deploy would lose SQLite on restart. Cost: Mac must be on — fine for the hackathon; production = real host + real DB (say so in the pitch) |
 | 12-05 | Sword game: 6 swords alternate sides, 2 seeded feints (wind throws the sword mid-fall); score = reaction + turning after feint + variability + residual-jitter smoothness | every sword forces a move; feints expose reaction to surprise; residual jitter catches "add noise" bots (sim: human 20/20, both bots 20/20 caught). Thresholds untested on real people |
 | 12-05 | Commit messages follow the template in `CLAUDE.md` (area: what · how to try · For P1/P2/P3 · still missing) | teammates learn changes from `git log`, without asking |
@@ -25,5 +35,5 @@ Short log, newest on top. Anything here can be reversed — just add a new line 
 | 12-05 | Backend: Python + FastAPI | team knows it; easy to add audio/ML libs |
 | 12-05 | Frontend: Vite + React + TS + Tailwind, games on `<canvas>` | most examples, fast to iterate |
 | 12-05 | ~~Mobile-first, desktop fallback~~ → replaced by camera-only (see above) | |
-| 12-05 | No DB yet (in-memory store) | add SQLite only if we need persistence |
+| 12-05 | ~~No DB yet (in-memory store)~~ → **SQLite** (`backend/data/oroboros.db`, SQLModel), tokens stored as hashes only | trust needs history across days and restarts |
 | 12-05 | Small, own Claude setup (CLAUDE.md, 2 hooks, 3 skills) | predictable, no third-party hooks |
