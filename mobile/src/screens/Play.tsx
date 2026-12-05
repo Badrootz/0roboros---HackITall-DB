@@ -1,28 +1,23 @@
-// The game runs in a WebView on {API_URL}/play?session=… (owned by P2). The device token is injected
-// as window.OROBOROS before the page loads — never put in the URL (docs/API.md).
+// The game runs in a WebView on /play (owned by P2): playUrl(session) or onboardingUrl(kind) from api.ts.
+// The device token is injected as window.OROBOROS before the page loads — never put in the URL (docs/API.md).
 import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
-import type { ChallengeKind, PlayMessage } from '../api'
-import { API_URL } from '../config'
+import type { PlayMessage } from '../api'
 import { Button, ErrorText, Screen } from '../ui'
 
 export default function Play({
-  sessionId,
-  kind,
+  uri,
   token,
   onDone,
   onCancel,
 }: {
-  sessionId: string
-  kind: ChallengeKind | null
+  uri: string
   token: string
   onDone: (msg: PlayMessage) => void
   onCancel: () => void
 }) {
   const [error, setError] = useState('')
-  // kind comes from the claim response; without it /play falls back to tilt-ball
-  const uri = `${API_URL}/play?session=${encodeURIComponent(sessionId)}${kind ? `&kind=${kind}` : ''}`
   const inject = useMemo(
     () => `window.OROBOROS = ${JSON.stringify({ token })};
 ${DARK_BACKGROUND}

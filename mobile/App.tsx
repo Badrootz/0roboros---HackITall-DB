@@ -1,23 +1,25 @@
 // Screen flow (plain state, no router — a handful of screens):
-// loading → onboarding (first launch) → home → scan → [play] → result → home
+// loading → onboarding (first launch) → tutorial (3 games) → home → scan → [play] → result → home
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Text } from 'react-native'
-import type { ChallengeKind, ClaimResponse, DeviceCredentials, PlayMessage } from './src/api'
+import { api, onboardingUrl, playUrl, type ClaimResponse, type DeviceCredentials, type PlayMessage } from './src/api'
 import { stopBle } from './src/ble'
 import { forgetDevice, loadDevice } from './src/device'
 import Home from './src/screens/Home'
 import Onboarding from './src/screens/Onboarding'
 import Play from './src/screens/Play'
 import Scan from './src/screens/Scan'
+import Tutorial from './src/screens/Tutorial'
 import { Button, colors, Screen, Title } from './src/ui'
 
 type View_ =
   | { name: 'loading' }
   | { name: 'onboarding' }
+  | { name: 'tutorial' }
   | { name: 'home' }
   | { name: 'scan' }
-  | { name: 'play'; sessionId: string; kind: ChallengeKind | null }
+  | { name: 'play'; uri: string; tutorial: boolean }
   | { name: 'result'; ok: boolean; text: string }
 
 export default function App() {
@@ -29,6 +31,12 @@ export default function App() {
       .then((d) => {
         setDevice(d)
         setView(d ? { name: 'home' } : { name: 'onboarding' })
+        // Tutorial not finished yet (app closed halfway)? Offer it again. Offline → just stay on home.
+        if (d)
+          api
+            .onboarding(d.device_token)
+            .then((o) => !o.done && setView((v) => (v.name === 'home' ? { name: 'tutorial' } : v)))
+            .catch(() => {})
       })
       .catch(() => setView({ name: 'onboarding' }))
   }, [])
@@ -37,13 +45,14 @@ export default function App() {
   const done = { name: 'result', ok: true, text: 'Verified. You can go back to the site.' } as const
 
   function onClaimed(sessionId: string, claim: ClaimResponse) {
-    // allow / tarpit look the same here on purpose: the phone never learns it was tarpitted.
+    // The backend never says "tarpit" to the phone (a sure bot gets a normal-looking game instead).
     if (claim.decision === 'challenge' || claim.decision === 'step_up')
-      setView({ name: 'play', sessionId, kind: claim.challenge_kind })
-    else setView(done)
+      setView({ name: 'play', uri: playUrl(sessionId, claim.challenge_kind), tutorial: false })
+    else setView(done) // allow (biometric was already confirmed before the claim)
   }
 
-  function onPlayed(msg: PlayMessage) {
+  function onPlayed(msg: PlayMessage, tutorial: boolean) {
+    if (tutorial) return setView({ name: 'tutorial' }) // Tutorial reloads progress → next game or home
     setView(msg.type === 'done' ? done : { name: 'result', ok: false, text: msg.message })
   }
 
@@ -61,8 +70,17 @@ export default function App() {
         <Onboarding
           onDone={(d) => {
             setDevice(d)
-            home()
+            setView({ name: 'tutorial' })
           }}
+        />
+      )
+      break
+    case 'tutorial':
+      screen = (
+        <Tutorial
+          token={device!.device_token}
+          onPlay={(kind) => setView({ name: 'play', uri: onboardingUrl(kind), tutorial: true })}
+          onDone={home}
         />
       )
       break
@@ -83,17 +101,18 @@ export default function App() {
     case 'scan':
       screen = <Scan token={device!.device_token} onClaimed={onClaimed} onCancel={home} />
       break
-    case 'play':
+    case 'play': {
+      const { uri, tutorial } = view
       screen = (
         <Play
-          sessionId={view.sessionId}
-          kind={view.kind}
+          uri={uri}
           token={device!.device_token}
-          onDone={onPlayed}
-          onCancel={home}
+          onDone={(msg) => onPlayed(msg, tutorial)}
+          onCancel={tutorial ? () => setView({ name: 'tutorial' }) : home}
         />
       )
       break
+    }
     case 'result':
       screen = (
         <Screen style={{ justifyContent: 'center' }}>
