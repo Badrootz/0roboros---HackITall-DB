@@ -10,7 +10,7 @@ import random
 from app.models import Challenge, TelemetryEvent
 from app.scoring.tilt_ball import gust_schedule
 
-ACCEL, FRICTION, GUST_ACCEL, BALL_R, SPRING = 2.2, 2.5, 2.0, 0.06, 1.5
+ACCEL, FRICTION, GUST_ACCEL, BALL_R, SPRING = 2.2, 2.5, 2.0, 0.06, 0.8  # SPRING = world.ts
 KP, KD = 3.0, 1.0
 
 

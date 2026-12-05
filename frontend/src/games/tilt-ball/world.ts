@@ -10,7 +10,9 @@ export const GUST_COUNT = 5
 // "Magnet" control (camera / mouse): the hand is a cursor that pulls the ball like a spring.
 // Strong enough to feel direct, too weak to hold the ball against a gust on its own —
 // the player has to move the cursor against the wind.
-export const SPRING = 1.5
+// 0.8 (was 1.5): at 1.5 a hand held still kept the ball on target ~80% of the time, so players
+// stopped reacting to gusts and scored "unsure". Keep in sync with backend/tests/sim_tilt_ball.py.
+export const SPRING = 0.8
 
 export type Gust = { t: number; angle: number; dur: number } // t, dur in ms since start
 
