@@ -39,7 +39,7 @@ split it with you (say which part you take, in the item's line). Never start som
 | id | owner | item | done when |
 |---|---|---|---|
 | Q9 | P1 | demo rehearsal data: `seed_demo.py --device <demo phone>` → demo phone trusted, fresh phone gets the tutorial, €1500 forces a game | all three cases shown on `/judge` |
-| Q10 | P3 | if BLE kept: native foreground service (app closed, notification "0roboros active"), IDs derived on the phone from a daily key, contacts stored + sent in batches · else: QR vouch between phones | contact recorded with the app closed |
+| Q10 | P3 🔨 | if BLE kept: native foreground service (app closed, notification "0roboros active"), IDs derived on the phone from a daily key, contacts stored + sent in batches · else: QR vouch between phones | contact recorded with the app closed |
 | Q11 | P2 | pitch deck v1 + demo script + jury Q&A (`red-team-captcha`, `docs/PRIOR-ART.md`) | deck in the repo / shared link |
 | Q12 | P1 | `consistency` trust part: compare new games with the 3 tutorial games (enrollment baseline) | part is no longer "neutral" on `/judge` |
 | Q13 | P2 | `/judge` for the projector: big trust number, "site saw success / really blocked" contrast | readable from the back of the room |
