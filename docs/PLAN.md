@@ -1,7 +1,7 @@
 # Battle plan
 
 > Updated 12-05 (P2 pages done; see Status). Deadline **12-06 11:30**. Change it as you go, it's not sacred.
-> Claude: read this before building anything new. The API contract lives in [`API.md`](API.md).
+> Claude: read this before building anything new. **Work from the queue (Next up) below.** The API contract lives in [`API.md`](API.md).
 
 ## Status — update this when you finish something
 
@@ -13,6 +13,47 @@
 
 How to see the web part without a backend: `/bank?mock` (two "mock:" buttons under the QR fake a human
 phone or a tarpitted bot) and `/judge?mock` in a second tab.
+
+## Next up — the queue
+
+**Where:** here (or on GitHub). Ask Claude **"what's next for me?"** (skill `next-task`) and it picks, marks and starts it.
+**Rules:** `git pull --rebase` first → take the top open item for **your role** → mark it 🔨 and push right away
+(so nobody does it twice) → when done mark ✅ in the same commit as the code, with "For P1/P2/P3:" lines if
+others are affected. 🔗 = waits for another item.
+**Your role's items are all done?** Take the top open item marked **any**, or ask the owner of a 🔨 item to
+split it with you (say which part you take, in the item's line). Never start someone else's 🔨 item silently.
+
+### Phase 1 — the whole demo works end-to-end on the real Android phone
+| id | owner | item | done when |
+|---|---|---|---|
+| Q1 | any | fill `docs/BRIEF.md` (official task + judging criteria) | criteria are in the file — they decide what the pitch stresses |
+| Q2 | P1 | stable HTTPS URL everyone uses (named tunnel or deploy), in the team chat + `mobile/.env` | phone + laptops reach `/api/health` on it |
+| Q3 | P2 | `/bank` uses `POST /demo-bank/transfer` (not `shown_as` alone): balance moves only on `allowed`; demo-only panel "server side: blocked for review" on tarpit | bot via `/phone` → page says sent, balance unchanged, panel says blocked |
+| Q4 | P3 | tutorial screen after register: 3 games via `onboardingUrl`, progress from `api.onboarding` | new phone → 3 games → home |
+| Q5 | P3 | BLE test with a 2nd device (borrowed Android, or nRF Connect on an iPhone advertising our UUID) | contact shows on `/judge` → decide: keep BLE or switch to QR vouch |
+| Q6 | any | record 10+ real people (tilt-ball + sword, "Save recording") | recordings shared with P1 |
+| Q7 | P1 | 🔗Q6 tune scorer thresholds with `scripts/rescore.py` on the real recordings | real people → `human`, bots → `bot`, numbers in the commit |
+| Q8 | all | integration check (`integration-check` skill): Android phone + `/bank` on the projector laptop | the demo script runs without touching code |
+
+### Phase 2 — make it convincing
+| id | owner | item | done when |
+|---|---|---|---|
+| Q9 | P1 | demo rehearsal data: `seed_demo.py --device <demo phone>` → demo phone trusted, fresh phone gets the tutorial, €1500 forces a game | all three cases shown on `/judge` |
+| Q10 | P3 | if BLE kept: native foreground service (app closed, notification "0roboros active"), IDs derived on the phone from a daily key, contacts stored + sent in batches · else: QR vouch between phones | contact recorded with the app closed |
+| Q11 | P2 | pitch deck v1 + demo script + jury Q&A (`red-team-captcha`, `docs/PRIOR-ART.md`) | deck in the repo / shared link |
+| Q12 | P1 | `consistency` trust part: compare new games with the 3 tutorial games (enrollment baseline) | part is no longer "neutral" on `/judge` |
+| Q13 | P2 | `/judge` for the projector: big trust number, "site saw success / really blocked" contrast | readable from the back of the room |
+| Q14 | any | red-team pass (`red-team-captcha` skill) → fix or list honest limits for the pitch | report table in `docs/` |
+
+### Phase 3 — finish
+| id | owner | item |
+|---|---|---|
+| Q15 | all | feature freeze — bugs only |
+| Q16 | any | backup demo video (full flow + bot tarpitted) |
+| Q17 | all | 2 full rehearsals, submit by **11:30** |
+
+**Parked — grab if idle (roadmap slide otherwise):** light-captcha prototype (screen-colour reflection liveness),
+Play Integrity / key attestation, iOS app, leaderboard.
 
 ## The pitch in one line
 

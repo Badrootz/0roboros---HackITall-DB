@@ -142,6 +142,7 @@ Already in the repo — run `claude` from the **root** (that's where the hooks l
 - **CLAUDE.md** — the idea, who owns what, rules (privacy, tarpit, fictional bank)
 - **Hooks** — auto-format after edits (ruff / prettier, backend + web + app) · blocks editing `.env`, keys, keystores
 - **Skills**
+  - `next-task` — "what's next for me?" → picks your next item from the queue in `docs/PLAN.md`, claims it, starts it
   - `api-contract` — change the shared contract without breaking the others
   - `integration-check` — checkpoint test of the whole chain (18:30 · 21:00 · 01:00 · 08:30)
   - `add-challenge` — new mini-game end to end (game + scorer + bot)

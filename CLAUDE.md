@@ -6,8 +6,9 @@ Hackathon project (Deutsche Bank Romania, deadline **12-06 11:30**, team of 3). 
 (how you play our camera games, your daily routine, the people you meet). Sites (demo: fictional
 "Lumen Bank") verify via QR → app → decision. Bots get a fake success (tarpit), never a clear "no".
 
-**Things change fast.** Before big work read `docs/PLAN.md` (who builds what, timeline),
-`docs/API.md` (the contract between the three parts) and `docs/BRIEF.md` (official task).
+**Things change fast.** Before big work read `docs/PLAN.md` and **take your next item from its "Next up" queue**
+(mark 🔨 when you start, ✅ when done), plus `docs/API.md` (the contract between the three parts) and
+`docs/BRIEF.md` (official task).
 If code and docs disagree, trust the code and update the docs.
 
 ## Who owns what — ask which role the user has if it's unclear
@@ -66,5 +67,5 @@ Windows (no make): see "Setup" in `README.md` for the raw commands. Before sayin
 - Don't edit `.env` files; ask the user.
 
 ## Skills in this repo
-`api-contract` (change the shared contract safely) · `integration-check` (checkpoint test of the whole flow) ·
+`next-task` (pick + claim your next queue item) · `api-contract` (change the shared contract safely) · `integration-check` (checkpoint test of the whole flow) ·
 `add-challenge` (new mini-game end to end) · `telemetry-format` (game data + scoring) · `red-team-captcha` (attack our own system)
