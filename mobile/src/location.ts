@@ -100,6 +100,7 @@ export function summarize(d: DayState, h: History): LocationDaySummary {
 
 /** Feed new fixes into today's summary, roll over at midnight, send what changed. */
 export async function ingest(locations: Location.LocationObject[]) {
+  if (__DEV__) console.log(`[gps] ${locations.length} new fix(es)`)
   let day = await read<DayState>(DAY_KEY, emptyDay(localDay(Date.now())))
   const history = await read<History>(HISTORY_KEY, { days: [] })
   const toSend: LocationDaySummary[] = []
@@ -120,8 +121,15 @@ export async function ingest(locations: Location.LocationObject[]) {
   await write(HISTORY_KEY, history)
 
   const device = await loadDevice()
-  if (!device) return toSend
-  for (const s of toSend) await api.sendLocation(s, device.device_token).catch(() => {})
+  if (!device) {
+    if (__DEV__) console.warn("[gps] no device registered, not sending")
+    return toSend
+  }
+  for (const s of toSend)
+    await api
+      .sendLocation(s, device.device_token)
+      .then(() => __DEV__ && console.log(`[gps] sent ${s.day}: ${s.samples} fixes`))
+      .catch((e) => __DEV__ && console.warn(`[gps] send failed: ${e instanceof Error ? e.message : e}`))
   return toSend
 }
 
