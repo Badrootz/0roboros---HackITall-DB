@@ -21,7 +21,6 @@ Deutsche Bank Romania hackathon · team of 3 · deadline **Sun 12-06, 11:30**
 |---|---|
 | [`docs/PLAN.md`](docs/PLAN.md) | **who builds what (P1/P2/P3), timeline, demo script** |
 | [`docs/API.md`](docs/API.md) | **the contract between backend, web and app** |
-| [`docs/BRIEF.md`](docs/BRIEF.md) | official task + judging criteria (fill it!) |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) · [`docs/IDEAS.md`](docs/IDEAS.md) | what we decided and why · parked ideas |
 
 ---
@@ -142,7 +141,7 @@ frontend/    Vite + React + TS + Tailwind — src/pages/ (Home, Bank, Play, Judg
              · src/lib/ (api, mock, hand tracking, telemetry)
 mobile/      Expo Android app "0roboros" (dev build)
 bots/        attackers we run against ourselves
-docs/        PLAN · API · BRIEF · DECISIONS · IDEAS
+docs/        PLAN · API · DECISIONS · IDEAS · PRIOR-ART
 .claude/     Claude Code setup (below)
 CLAUDE.md    context Claude reads in every session (mobile/ has its own too)
 ```

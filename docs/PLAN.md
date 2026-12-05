@@ -26,7 +26,7 @@ split it with you (say which part you take, in the item's line). Never start som
 ### Phase 1 — the whole demo works end-to-end on the real Android phone
 | id | owner | item | done when |
 |---|---|---|---|
-| Q1 | any | fill `docs/BRIEF.md` (official task + judging criteria) | criteria are in the file — they decide what the pitch stresses |
+| Q1 ❌ | — | ~~fill `docs/BRIEF.md`~~ dropped: the theme line is all we have | — |
 | Q2 | P1 | stable HTTPS URL everyone uses (named tunnel or deploy), in the team chat + `mobile/.env` ✅ `https://oroboros.taila0b243.ts.net` (`make share`) | phone + laptops reach `/api/health` on it |
 | Q3 ✅ | P2 | `/bank` uses `POST /demo-bank/transfer` (not `shown_as` alone): balance moves only on `allowed`; demo-only panel "server side: blocked for review" on tarpit | bot via `/phone` → page says sent, balance unchanged, panel says blocked |
 | Q4 | P3 ✅ (tested on the phone via the shared URL: 3 games → home, games part 0.95 in `/judge`) | tutorial screen after register: 3 games via `onboardingUrl`, progress from `api.onboarding` | new phone → 3 games → home |
