@@ -7,7 +7,7 @@
 
 | part | ✅ done | 🟡 next |
 |---|---|---|
-| **P1 backend** | health, challenge, verify (in-memory), tilt-ball scorer + sim · **stubs for every endpoint in `API.md` (🔶) + SPA fallback** | HTTPS URL for the team · step 2: SQLite + real devices/sessions/verify/signals (same shapes) · step 3: trust engine, tarpit, demo seed |
+| **P1 backend** | health, tilt-ball scorer + sim, SPA fallback · **step 2: every endpoint in `API.md` is real (✅)** — SQLite (`backend/data/`), device tokens (hash only), sessions (2 min, restarted at claim, one device, 409), session games need the claiming device's token (401/403), game results + signals stored per device, tarpit (bot → site sees success), `/judge` from DB · simple claim decision in `trust/decide.py` · `backend/scripts/e2e.sh` | HTTPS URL for the team · step 3: trust engine (games + routine + people → 0–100, bands), demo seed (human with 7 days + bot) |
 | **P2 web** | `/` tilt-ball demo · `/bank` Lumen Bank (QR + polling) · `/play?session=` for the WebView (token, verify with session, `postMessage`, no verdict shown) · `/judge` dashboard · `?mock` fake backend · **sword game** (+ scorer `backend/app/scoring/sword.py`, tests) · `/play?…&kind=sword` | swap mock → real endpoints, record real players, tune thresholds |
 | **P3 app** | Expo skeleton reaching `/api/health` | dev build on the phone, onboarding + token, QR scan → claim → biometric → WebView, GPS summary, BLE |
 

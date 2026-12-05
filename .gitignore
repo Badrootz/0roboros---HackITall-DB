@@ -31,3 +31,6 @@ strip.png
 .expo/
 mobile/ios/
 mobile/android/
+
+# backend sqlite
+backend/data/

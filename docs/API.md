@@ -9,9 +9,10 @@ Device calls send `Authorization: Bearer <device_token>`.
 
 Status: ✅ real · 🔶 stub (shape is final, returns fixed data — code against it now) · 🟡 to build
 
-> **Stub behaviour (12-05 16:45):** `POST /api/devices` always returns `d_demo`; sessions are always `s_demo`;
-> `GET /api/sessions/{id}` is always `allowed`/`success`; `claim` always says `challenge` + `tilt-ball`;
-> signals are validated but not stored; `/api/judge/devices` returns two fixed demo devices.
+> **Backend is real (12-05, step 2):** SQLite (`backend/data/oroboros.db`), device tokens (hash only),
+> sessions with 2-min expiry, game results + signals stored per device. Claim decision is still simple
+> (no games yet or last verdict `unsure` → `challenge` + `tilt-ball`; last verdict `bot` → `tarpit`; otherwise `allow`) until the
+> trust engine lands (step 3).
 > Web pages `/bank`, `/judge`, `/play` survive refresh (SPA fallback in `main.py`, demo mode).
 
 ## Health
@@ -22,7 +23,7 @@ Status: ✅ real · 🔶 stub (shape is final, returns fixed data — code again
 ## Devices (app ↔ backend)
 | | |
 |---|---|
-| 🔶 `POST /api/devices` | `{"platform": "android", "model": "Pixel 7"}` → `{"device_id": "d_…", "device_token": "…"}` (token shown once; app keeps it in SecureStore behind biometrics) |
+| ✅ `POST /api/devices` | `{"platform": "android", "model": "Pixel 7"}` → `{"device_id": "d_…", "device_token": "…"}` (token shown once; app keeps it in SecureStore behind biometrics) |
 
 ## Verification sessions (QR flow)
 ```
@@ -35,21 +36,28 @@ bank                polls GET /api/sessions/{id} until status is final
 
 | | |
 |---|---|
-| 🔶 `POST /api/sessions` | `{"site": "lumen-bank", "action": "transfer", "amount": 500}` → `{"session_id": "s_…", "qr_url": "oroboros://verify/s_…", "expires_at": "…"}` |
-| 🔶 `GET /api/sessions/{id}` | → `{"status": "pending" \| "claimed" \| "allowed" \| "denied" \| "tarpit", "shown_as": "pending" \| "success" \| "denied"}` |
-| 🔶 `POST /api/sessions/{id}/claim` (device) | → `{"decision": "allow" \| "challenge" \| "step_up" \| "tarpit", "challenge_kind": "tilt-ball" \| "sword" \| null}` |
+| ✅ `POST /api/sessions` | `{"site": "lumen-bank", "action": "transfer", "amount": 500}` → `{"session_id": "s_…", "qr_url": "oroboros://verify/s_…", "expires_at": "…"}` |
+| ✅ `GET /api/sessions/{id}` | → `{"status": "pending" \| "claimed" \| "allowed" \| "denied" \| "tarpit", "shown_as": "pending" \| "success" \| "denied"}` |
+| ✅ `POST /api/sessions/{id}/claim` (device) | → `{"decision": "allow" \| "challenge" \| "step_up" \| "tarpit", "challenge_kind": "tilt-ball" \| "sword" \| null}` |
 
 - **Web side is ready** and calls exactly these shapes: `/bank` (create + poll every 1.5 s), `/play` (challenge
-  with `&session=`, verify with `session_id` + Bearer token). Until the backend has them, use `/bank?mock`.
+  with `&session=`, verify with `session_id` + Bearer token). (`/bank?mock` still works for offline UI work.)
 - `shown_as` is what the **site** may display. For `tarpit` it is `"success"` (fake). Only `/api/judge/*` reveals the truth.
 - `step_up` = play a game **and** "confirm in your bank app" (for the demo: game + biometric).
-- Sessions expire after 2 min. A session can be claimed by one device only.
+- Sessions expire after 2 min (an unfinished expired session reads as `denied`). One device per session: second claim → `409`.
+- Claim result: `allow` → status `allowed` at once, `tarpit` → `tarpit` at once; `challenge`/`step_up` → `claimed` until `/api/verify`.
+- Device calls with a missing/unknown Bearer token → `401`.
+- **Session games need the claiming device's token.** `GET /api/challenge?session=…` and `POST /api/verify` with a
+  `session_id` (or with a challenge that was issued for a session) need `Authorization: Bearer` of the device that
+  claimed it: missing/unknown token → `401`, another device → `403`. Verify **without** any session still works
+  without a token (old web demo `/`).
+- Claim restarts the 2 minutes (`expires_at` = claim time + 2 min), so the game can't expire mid-play.
 
 ## Games
 | | |
 |---|---|
-| ✅ `GET /api/challenge?kind=tilt-ball` (or `kind=sword`, ✅ scorer exists) | → `{"id", "kind", "seed", "expires_at"}` · 🟡 add `&session={id}` |
-| ✅ `POST /api/verify` | `{"challenge_id", "telemetry": [{"t", "type", "data"}]}` → `{"challenge_id", "human_score", "verdict", "signals"}` · 🟡 add `"session_id"`, store result for the device, update session |
+| ✅ `GET /api/challenge?kind=tilt-ball` (or `kind=sword`) | → `{"id", "kind", "seed", "expires_at"}` · ✅ `&session={id}` (session must be `claimed`; kind defaults to its `challenge_kind`; **needs the claiming device's Bearer**) |
+| ✅ `POST /api/verify` | `{"challenge_id", "telemetry": [{"t", "type", "data"}]}` → `{"challenge_id", "human_score", "verdict", "signals"}` · ✅ optional `"session_id"` + optional device Bearer: result stored for the device; session → `allowed` (human) / `denied` (unsure) / `tarpit` (bot) |
 
 Telemetry event types: see the `telemetry-format` skill.
 
@@ -65,17 +73,17 @@ WebView needs camera permission granted (`mediaCapturePermissionGrantType="grant
 
 ## Signals (app → backend) — summaries only, never raw coordinates
 
-All three answer `{"ok": true}`.
+All three answer `{"ok": true}` and are stored for the device. Location: one row per device per `day` (re-sending a day replaces it).
 | | |
 |---|---|
-| 🔶 `POST /api/signals/location` (device) | `{"day": "2026-12-05", "samples": 40, "places": 3, "regularity": 0.8, "moving_minutes": 95, "night_home": true, "mocked_samples": 0}` |
-| 🔶 `POST /api/signals/ble` (device) | `{"contacts": [{"peer_id": "r_…", "seen_at": "…", "rssi": -60}]}` — `peer_id` = the other phone's rotating random ID |
-| 🔶 `POST /api/signals/rotating-id` (device) | `{"rotating_id": "r_…", "valid_from": "…"}` — so the backend can map peer ids to devices |
+| ✅ `POST /api/signals/location` (device) | `{"day": "2026-12-05", "samples": 40, "places": 3, "regularity": 0.8, "moving_minutes": 95, "night_home": true, "mocked_samples": 0}` |
+| ✅ `POST /api/signals/ble` (device) | `{"contacts": [{"peer_id": "r_…", "seen_at": "…", "rssi": -60}]}` — `peer_id` = the other phone's rotating random ID |
+| ✅ `POST /api/signals/rotating-id` (device) | `{"rotating_id": "r_…", "valid_from": "…"}` — so the backend can map peer ids to devices |
 
 ## Judge dashboard (web, demo only)
 | | |
 |---|---|
-| 🔶 `GET /api/judge/devices` | → `[{"device_id", "label", "trust": 0-100, "decision", "parts": {"games": {"value": 0.8, "reason": "…"}, …}, "sessions": [...]}]` |
+| ✅ `GET /api/judge/devices` | → `[{"device_id", "label", "trust": 0-100, "decision", "parts": {"games": {"value": 0.8, "reason": "…"}, …}, "sessions": [...]}]` — for now `trust` = mean game `human_score` × 100; `routine`/`people` only count data (value 0) until the trust engine |
 
 - `parts` keys the web knows labels for: `games`, `routine`, `people`, `device` (others are shown by key). `value` is 0–1.
 - each item of `sessions` (newest first): `{"session_id", "site", "action", "status", "shown_as", "created_at"}`

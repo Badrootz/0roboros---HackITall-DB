@@ -22,6 +22,7 @@ class TelemetryEvent(BaseModel):
 class VerifyRequest(BaseModel):
     challenge_id: str
     telemetry: list[TelemetryEvent] = Field(max_length=20_000)
+    session_id: str | None = None  # from /play?session=… → result counts for the device + session
 
 
 class Verdict(BaseModel):
@@ -32,6 +33,7 @@ class Verdict(BaseModel):
 
 
 # --- Devices, sessions, signals, judge (docs/API.md). Stubs return fixed data for now ---
+
 
 class DeviceCreate(BaseModel):
     platform: str = "android"

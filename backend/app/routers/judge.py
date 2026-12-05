@@ -1,58 +1,68 @@
-"""STUB: fixed demo data for the /judge dashboard. Never expose trust anywhere else."""
+"""Judge dashboard data (demo only). The ONLY place the trust score is exposed.
 
-from datetime import UTC, datetime, timedelta
+Step 2: trust = mean game human_score × 100. The real trust engine comes in step 3.
+"""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlmodel import Session, col, func, select
 
+from ..db import BleContactRow, Device, GameResult, LocationDay, VerifySession, get_db, utc
 from ..models import JudgeDevice, JudgeSession, TrustPart
+from ..trust.decide import decide
+from .sessions import SHOWN_AS
 
 router = APIRouter(prefix="/api/judge", tags=["judge"])
 
 
 @router.get("/devices", response_model=list[JudgeDevice])
-def devices() -> list[JudgeDevice]:
-    now = datetime.now(UTC)
-    return [
-        JudgeDevice(
-            device_id="d_human",
-            label="Ana's phone (7 days of history)",
-            trust=86,
-            decision="allow",
-            parts={
-                "games": TrustPart(value=0.9, reason="12 games, natural tremor and reaction times"),
-                "routine": TrustPart(value=0.8, reason="regular home/work pattern for 7 days"),
-                "people": TrustPart(value=0.85, reason="met 5 distinct devices nearby"),
-            },
-            sessions=[
-                JudgeSession(
-                    session_id="s_h1",
-                    site="lumen-bank",
-                    action="transfer",
-                    status="allowed",
-                    shown_as="success",
-                    created_at=now - timedelta(minutes=5),
-                ),
-            ],
-        ),
-        JudgeDevice(
-            device_id="d_bot",
-            label="Emulator bot",
-            trust=8,
-            decision="tarpit",
-            parts={
-                "games": TrustPart(value=0.05, reason="last verdict: bot (perfectly smooth input)"),
-                "routine": TrustPart(value=0.0, reason="no location history, mocked GPS samples"),
-                "people": TrustPart(value=0.0, reason="never seen another device"),
-            },
-            sessions=[
-                JudgeSession(
-                    session_id="s_b1",
-                    site="lumen-bank",
-                    action="transfer",
-                    status="tarpit",
-                    shown_as="success",
-                    created_at=now - timedelta(minutes=1),
-                ),
-            ],
-        ),
-    ]
+def devices(db: Session = Depends(get_db)) -> list[JudgeDevice]:
+    out = []
+    for d in db.exec(select(Device).order_by(col(Device.created_at).desc())).all():
+        games = db.exec(
+            select(GameResult)
+            .where(GameResult.device_id == d.id)
+            .order_by(col(GameResult.created_at))
+        ).all()
+        mean = sum(g.human_score for g in games) / len(games) if games else 0.0
+        days = db.exec(select(func.count()).where(LocationDay.device_id == d.id)).one()
+        peers = db.exec(
+            select(func.count(func.distinct(BleContactRow.peer_id))).where(
+                BleContactRow.device_id == d.id
+            )
+        ).one()
+        sessions = db.exec(
+            select(VerifySession)
+            .where(VerifySession.device_id == d.id)
+            .order_by(col(VerifySession.created_at).desc())
+        ).all()
+        decision, _ = decide(db, d)
+        out.append(
+            JudgeDevice(
+                device_id=d.id,
+                label=f"{d.model or 'unknown'} ({d.platform})",
+                trust=round(mean * 100),
+                decision=decision,
+                parts={
+                    "games": TrustPart(
+                        value=round(mean, 2),
+                        reason=f"{len(games)} games, last verdict: {games[-1].verdict}"
+                        if games
+                        else "no games yet",
+                    ),
+                    "routine": TrustPart(value=0.0, reason=f"{days} days of location summaries"),
+                    "people": TrustPart(value=0.0, reason=f"{peers} distinct devices met"),
+                },
+                sessions=[
+                    JudgeSession(
+                        session_id=s.id,
+                        site=s.site,
+                        action=s.action,
+                        status=s.status,
+                        shown_as=SHOWN_AS[s.status],
+                        created_at=utc(s.created_at),
+                    )
+                    for s in sessions
+                ],
+            )
+        )
+    return out

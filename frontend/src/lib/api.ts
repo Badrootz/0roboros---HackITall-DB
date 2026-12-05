@@ -76,7 +76,8 @@ export const api = {
   newChallenge: (kind: string, session?: string) => {
     const q = new URLSearchParams({ kind })
     if (session) q.set('session', session)
-    return fetch(`/api/challenge?${q}`).then((r) => json<Challenge>(r))
+    // with a session the claiming device's token is required (401/403 otherwise)
+    return fetch(`/api/challenge?${q}`, { headers: deviceAuth() }).then((r) => json<Challenge>(r))
   },
 
   /** With session_id (from /play) the result counts for the device + resolves the session. */

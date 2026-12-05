@@ -5,7 +5,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from .db import init_db
 from .routers import challenges, devices, judge, sessions, signals
+
+init_db()  # create tables if missing (idempotent)
 
 app = FastAPI(title="0roboros — The Final CAPTCHA")
 

@@ -1,20 +1,80 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from sqlmodel import Session
 
 from .. import store
+from ..auth import optional_device
+from ..db import Device, GameResult, VerifySession, get_db
 from ..models import Challenge, Verdict, VerifyRequest
 from ..scoring import score
+from .sessions import load_session
 
 router = APIRouter(prefix="/api", tags=["challenges"])
 
+# game verdict → final session status
+STATUS_FOR = {"human": "allowed", "unsure": "denied", "bot": "tarpit"}
+
+
+def require_claimer(device: Device | None, sess: VerifySession) -> Device:
+    """A game for a session counts only from the device that claimed it."""
+    if device is None:
+        raise HTTPException(401, "session games need Authorization: Bearer <device_token>")
+    if device.id != sess.device_id:
+        raise HTTPException(403, "session was claimed by another device")
+    return device
+
 
 @router.get("/challenge", response_model=Challenge)
-def new_challenge(kind: str = "baseline") -> Challenge:
-    return store.create(kind)
+def new_challenge(
+    kind: str | None = None,
+    session: str | None = None,
+    device: Device | None = Depends(optional_device),
+    db: Session = Depends(get_db),
+) -> Challenge:
+    if session is None:
+        return store.create(kind or "baseline")
+    s = load_session(db, session)
+    require_claimer(device, s)
+    if s.status != "claimed":
+        raise HTTPException(409, f"session is {s.status}, not waiting for a game")
+    return store.create(kind or s.challenge_kind or "tilt-ball", session_id=s.id)
 
 
 @router.post("/verify", response_model=Verdict)
-def verify(req: VerifyRequest) -> Verdict:
+def verify(
+    req: VerifyRequest,
+    device: Device | None = Depends(optional_device),
+    db: Session = Depends(get_db),
+) -> Verdict:
+    linked = store.session_of(req.challenge_id)
+    if req.session_id and linked and req.session_id != linked:
+        raise HTTPException(400, "challenge was issued for another session")
+    session_id = req.session_id or linked
+
+    sess = None
+    if session_id:
+        sess = load_session(db, session_id)
+        require_claimer(device, sess)
+        if sess.status != "claimed":
+            raise HTTPException(409, f"session is {sess.status}, not waiting for a game")
+
     challenge = store.consume(req.challenge_id)
     if challenge is None:
         raise HTTPException(410, "challenge unknown, expired or already used")
-    return score(challenge, req.telemetry)
+    verdict = score(challenge, req.telemetry)
+
+    device_id = device.id if device else None
+    db.add(
+        GameResult(
+            device_id=device_id,
+            session_id=sess.id if sess else None,
+            kind=challenge.kind,
+            human_score=verdict.human_score,
+            verdict=verdict.verdict,
+            signals=verdict.signals,
+        )
+    )
+    if sess is not None:
+        sess.status = STATUS_FOR[verdict.verdict]
+        db.add(sess)
+    db.commit()
+    return verdict
