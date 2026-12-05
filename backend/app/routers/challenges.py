@@ -4,10 +4,11 @@ from sqlmodel import Session
 from .. import store
 from ..auth import optional_device
 from ..db import Device, GameResult, VerifySession, get_db
-from ..models import Challenge, Verdict, VerifyRequest
+from ..models import Ack, Challenge, Verdict, VerifyRequest
 from ..scoring import score
+from ..timing import even_timing
 from ..trust.engine import sure_bot
-from .sessions import load_session
+from .sessions import finish, load_session
 
 router = APIRouter(prefix="/api", tags=["challenges"])
 
@@ -41,12 +42,22 @@ def new_challenge(
     return store.create(kind or s.challenge_kind or "tilt-ball", session_id=s.id)
 
 
-@router.post("/verify", response_model=Verdict)
+@router.post("/verify", response_model=Verdict | Ack)
 def verify(
     req: VerifyRequest,
     device: Device | None = Depends(optional_device),
     db: Session = Depends(get_db),
-) -> Verdict:
+) -> Verdict | Ack:
+    """No session (web demo): the full verdict. With a session (what the app / a bot uses): only
+    {"ok": true} — no verdict, score or signals, and the same response time for every outcome."""
+    if req.session_id or store.session_of(req.challenge_id):
+        with even_timing():
+            _check_and_score(req, device, db)
+            return Ack()
+    return _check_and_score(req, device, db)
+
+
+def _check_and_score(req: VerifyRequest, device: Device | None, db: Session) -> Verdict:
     linked = store.session_of(req.challenge_id)
     if req.session_id and linked and req.session_id != linked:
         raise HTTPException(400, "challenge was issued for another session")
@@ -75,8 +86,9 @@ def verify(
     db.add(result)
     db.flush()  # so sure_bot sees this game next to the earlier ones
     if sess is not None:
-        sure = device is not None and sure_bot(db, device, result)
-        sess.status = "tarpit" if sure else STATUS_FOR[verdict.verdict]
+        decoy = sess.decision == "tarpit"  # a sure bot at claim: the game was a decoy
+        sure = decoy or (device is not None and sure_bot(db, device, result) is not None)
+        finish(sess, "tarpit" if sure else STATUS_FOR[verdict.verdict])
         db.add(sess)
     db.commit()
     return verdict

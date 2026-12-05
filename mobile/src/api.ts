@@ -1,14 +1,27 @@
 // App ↔ backend contract. Mirrors docs/API.md (source of truth), backend/app/models.py and
 // frontend/src/lib/api.ts — change them together (Claude skill `api-contract`).
+//
+// Tarpit rule: the app never learns a verdict or a trust score. Claim never answers "tarpit"
+// (a sure bot gets a normal-looking game), and the game page never reports a verdict back.
 import { API_URL, MOCK } from './config'
 
 // ---- Devices ----
 export type DeviceRegistration = { platform: 'android'; model: string }
 export type DeviceCredentials = { device_id: string; device_token: string }
 
+/** Tutorial progress (3 games right after registering). Never the trust score. */
+export type Onboarding = {
+  games_done: number
+  games_needed: number
+  done: boolean
+  next_kind: ChallengeKind | null
+}
+
 // ---- Verification sessions (QR flow) ----
-export type SessionStatus = 'pending' | 'claimed' | 'allowed' | 'denied' | 'tarpit'
-export type ClaimDecision = 'allow' | 'challenge' | 'step_up' | 'tarpit'
+/** What the site's page may show. The real status only reaches the site's server (siteverify). */
+export type ShownAs = 'pending' | 'success' | 'denied'
+/** Never 'tarpit'. allow → biometric confirm · challenge → game · step_up → game + biometric. */
+export type ClaimDecision = 'allow' | 'challenge' | 'step_up'
 export type ChallengeKind = 'tilt-ball' | 'sword'
 export type ClaimResponse = { decision: ClaimDecision; challenge_kind: ChallengeKind | null }
 
@@ -22,13 +35,12 @@ export type LocationDaySummary = {
   night_home: boolean
   mocked_samples: number
 }
-export type BleContact = { peer_id: string; seen_at: string; rssi: number }
+export type BleContact = { peer_id: string; seen_at: string; rssi: number } // peer_id = their rotating id
 export type RotatingId = { rotating_id: string; valid_from: string }
+export type Ack = { ok: true }
 
-// ---- WebView → app messages (sent by /play) ----
-export type PlayMessage =
-  | { type: 'done'; verdict: 'human' | 'bot' | 'unsure'; session_id: string }
-  | { type: 'error'; message: string }
+// ---- WebView → app messages (sent by /play). `done` carries no verdict, on purpose. ----
+export type PlayMessage = { type: 'done'; session_id?: string } | { type: 'error'; message: string }
 
 export class ApiError extends Error {
   constructor(
@@ -58,28 +70,37 @@ const post = <T>(path: string, body: unknown, token?: string) =>
 
 const real = {
   health: () => call<{ status: string }>('/api/health'),
+  /** The token is shown once: keep it in SecureStore. */
   registerDevice: (body: DeviceRegistration) => post<DeviceCredentials>('/api/devices', body),
+  onboarding: (token: string) => call<Onboarding>('/api/devices/me/onboarding', {}, token),
+  /** 409 = already claimed by a device, 410 = expired. */
   claimSession: (sessionId: string, token: string) =>
     post<ClaimResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/claim`, {}, token),
   sendLocation: (summary: LocationDaySummary, token: string) =>
-    post<unknown>('/api/signals/location', summary, token),
+    post<Ack>('/api/signals/location', summary, token),
   sendBle: (contacts: BleContact[], token: string) =>
-    post<unknown>('/api/signals/ble', { contacts }, token),
+    post<Ack>('/api/signals/ble', { contacts }, token),
   sendRotatingId: (body: RotatingId, token: string) =>
-    post<unknown>('/api/signals/rotating-id', body, token),
+    post<Ack>('/api/signals/rotating-id', body, token),
 }
 
-// EXPO_PUBLIC_MOCK=1 → canned answers, so the app can be tested before the backend endpoints exist.
+// EXPO_PUBLIC_MOCK=1 → canned answers, so the app can be tested without the backend.
 const mock: typeof real = {
   health: async () => ({ status: 'ok (mock)' }),
   registerDevice: async () => ({ device_id: 'd_mock', device_token: 'mock-token' }),
+  onboarding: async () => ({ games_done: 0, games_needed: 3, done: false, next_kind: 'tilt-ball' }),
   claimSession: async () => ({ decision: 'challenge', challenge_kind: 'tilt-ball' }),
-  sendLocation: async () => ({}),
-  sendBle: async () => ({}),
-  sendRotatingId: async () => ({}),
+  sendLocation: async () => ({ ok: true }),
+  sendBle: async () => ({ ok: true }),
+  sendRotatingId: async () => ({ ok: true }),
 }
 
 export const api = MOCK ? mock : real
+
+/** WebView URLs. Inject window.OROBOROS = { token } before load — never put the token in a URL. */
+export const playUrl = (sessionId: string, kind: ChallengeKind | null) =>
+  `${API_URL}/play?session=${encodeURIComponent(sessionId)}&kind=${kind ?? 'tilt-ball'}`
+export const onboardingUrl = (kind: ChallengeKind) => `${API_URL}/play?onboarding=1&kind=${kind}`
 
 /** QR content is `oroboros://verify/<session_id>`. Returns the session id or null. */
 export function parseVerifyQr(data: string): string | null {

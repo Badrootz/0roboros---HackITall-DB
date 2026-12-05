@@ -26,7 +26,14 @@ def new_session():
 
 
 def status(sid):
+    """What the bank page / anyone can see."""
     return client.get(f"/api/sessions/{sid}").json()
+
+
+def real_status(sid):
+    """The truth (only siteverify / judge know it)."""
+    with Session(engine) as db:
+        return db.get(VerifySession, sid).status
 
 
 def telemetry(seed, player):
@@ -36,20 +43,20 @@ def telemetry(seed, player):
 def test_bot_flow_ends_in_tarpit_shown_as_success():
     device_id, auth = register("bot phone")
     sid = new_session()
-    assert status(sid) == {"status": "pending", "shown_as": "pending"}
+    assert status(sid) == {"shown_as": "pending"} and real_status(sid) == "pending"
 
     claim = client.post(f"/api/sessions/{sid}/claim", headers=auth).json()
     assert claim["decision"] in ("challenge", "step_up") and claim["challenge_kind"]
-    assert status(sid) == {"status": "claimed", "shown_as": "pending"}
+    assert status(sid) == {"shown_as": "pending"} and real_status(sid) == "claimed"
 
     c = client.get(f"/api/challenge?session={sid}", headers=auth).json()
     assert c["kind"] == "tilt-ball"
     body = {"challenge_id": c["id"], "session_id": sid, "telemetry": telemetry(c["seed"], "bot")}
-    v = client.post("/api/verify", json=body, headers=auth).json()
-    assert v["verdict"] == "bot"
+    # in a session the app/bot learns nothing: no verdict, no score
+    assert client.post("/api/verify", json=body, headers=auth).json() == {"ok": True}
 
     # the site sees success; only the judge knows it was a tarpit
-    assert status(sid) == {"status": "tarpit", "shown_as": "success"}
+    assert status(sid) == {"shown_as": "success"} and real_status(sid) == "tarpit"
     judged = {d["device_id"]: d for d in client.get("/api/judge/devices").json()}[device_id]
     assert judged["sessions"][0]["status"] == "tarpit"
     assert "last verdict: bot" in judged["parts"]["games"]["reason"]
@@ -90,7 +97,7 @@ def test_one_human_game_alone_is_not_enough_for_allow():
     # one good game but no routine / people / age yet → still has to play (next game: sword)
     claim = client.post(f"/api/sessions/{sid2}/claim", headers=auth).json()
     assert claim == {"decision": "challenge", "challenge_kind": "sword"}
-    assert status(sid2) == {"status": "claimed", "shown_as": "pending"}
+    assert status(sid2) == {"shown_as": "pending"} and real_status(sid2) == "claimed"
 
 
 def test_another_device_cannot_play_my_session():
@@ -137,12 +144,19 @@ def test_caught_bot_is_tarpitted_on_next_claim():
     client.post(f"/api/sessions/{sid}/claim", headers=auth)
     c = client.get(f"/api/challenge?session={sid}", headers=auth).json()
     body = {"challenge_id": c["id"], "session_id": sid, "telemetry": telemetry(c["seed"], "bot")}
-    assert client.post("/api/verify", json=body, headers=auth).json()["verdict"] == "bot"
+    assert client.post("/api/verify", json=body, headers=auth).json() == {"ok": True}
 
     sid2 = new_session()
     claim = client.post(f"/api/sessions/{sid2}/claim", headers=auth).json()
-    assert claim == {"decision": "tarpit", "challenge_kind": None}
-    assert status(sid2) == {"status": "tarpit", "shown_as": "success"}
+    # never "tarpit" on the wire: a decoy game, the session is already marked inside
+    assert claim["decision"] == "challenge" and claim["challenge_kind"]
+    assert status(sid2) == {"shown_as": "pending"}
+    with Session(engine) as db:
+        assert db.get(VerifySession, sid2).decision == "tarpit"
+    c = client.get(f"/api/challenge?session={sid2}", headers=auth).json()
+    body = {"challenge_id": c["id"], "session_id": sid2, "telemetry": telemetry(c["seed"], "human")}
+    assert client.post("/api/verify", json=body, headers=auth).json() == {"ok": True}
+    assert status(sid2) == {"shown_as": "success"} and real_status(sid2) == "tarpit"
     judged = {d["device_id"]: d for d in client.get("/api/judge/devices").json()}[device_id]
     assert judged["decision"] == "tarpit"
 
@@ -181,7 +195,7 @@ def test_session_verify_needs_the_claiming_device():
     assert client.post("/api/verify", json=with_sid, headers=other).status_code == 403
     assert client.post("/api/verify", json=linked_only, headers=other).status_code == 403
     # rejected attempts did not burn the challenge or touch the session
-    assert status(sid) == {"status": "claimed", "shown_as": "pending"}
+    assert status(sid) == {"shown_as": "pending"} and real_status(sid) == "claimed"
     assert client.post("/api/verify", json=with_sid, headers=auth).status_code == 200
 
 
@@ -213,4 +227,4 @@ def test_unsure_last_verdict_means_play_again():
     sid = new_session()
     claim = client.post(f"/api/sessions/{sid}/claim", headers=auth).json()
     assert claim["decision"] in ("challenge", "step_up") and claim["challenge_kind"]
-    assert status(sid) == {"status": "claimed", "shown_as": "pending"}
+    assert status(sid) == {"shown_as": "pending"} and real_status(sid) == "claimed"

@@ -38,22 +38,31 @@ then `POST /api/verify` with the device Bearer and no `session_id` → stored fo
 bank (/bank)        POST /api/sessions                 → shows QR with qr_url
 app                 scans QR → POST /api/sessions/{id}/claim
   decision=allow     → biometric confirm → done
-  decision=challenge → WebView {base}/play?session={id}&kind={challenge_kind} → game → POST /api/verify (with session) → done
-bank                polls GET /api/sessions/{id} until status is final
+  decision=challenge → WebView {base}/play?session={id}&kind={challenge_kind} → game → POST /api/verify (with session) → {"ok": true}
+bank page           polls GET /api/sessions/{id} until shown_as is final ("success" | "denied")
+bank server         POST /api/siteverify (site secret) → the REAL status → move money only if "allowed"
 ```
+
+**Tarpit rule: nothing a bot can reach reveals a tarpit.** The public session status is only `shown_as`, claim
+never answers `tarpit` (a sure bot gets a normal-looking decoy game), verify in a session answers only
+`{"ok": true}`, and claim / session verify / siteverify take the same time for every outcome (~250 ms floor + jitter,
+`OROBOROS_MIN_RESPONSE_MS`). The truth goes server-to-server to the site (`/api/siteverify`) and to `/judge` (demo).
 
 | | |
 |---|---|
 | ✅ `POST /api/sessions` | `{"site": "lumen-bank", "action": "transfer", "amount": 500}` → `{"session_id": "s_…", "qr_url": "oroboros://verify/s_…", "expires_at": "…"}` |
-| ✅ `GET /api/sessions/{id}` | → `{"status": "pending" \| "claimed" \| "allowed" \| "denied" \| "tarpit", "shown_as": "pending" \| "success" \| "denied"}` |
-| ✅ `POST /api/sessions/{id}/claim` (device) | → `{"decision": "allow" \| "challenge" \| "step_up" \| "tarpit", "challenge_kind": "tilt-ball" \| "sword" \| null}` |
+| ✅ `GET /api/sessions/{id}` (public) | → `{"shown_as": "pending" \| "success" \| "denied"}` — **no `status`** (a tarpit is `"success"` here) |
+| ✅ `POST /api/sessions/{id}/claim` (device) | → `{"decision": "allow" \| "challenge" \| "step_up", "challenge_kind": "tilt-ball" \| "sword" \| null}` — **never `"tarpit"`** |
+| ✅ `POST /api/siteverify` (site server) | header `Authorization: Bearer <site_secret>`, body `{"session_id"}` → `{"status": "allowed" \| "denied" \| "tarpit" \| "pending", "decided_at": "…" \| null, "action", "amount"}`. No/unknown key → `401`; key of another site → `403`. Never the trust score |
 
 - **Web side is ready** and calls exactly these shapes: `/bank` (create + poll every 1.5 s), `/play` (challenge
   with `&session=`, verify with `session_id` + Bearer token). (`/bank?mock` still works for offline UI work.)
-- `shown_as` is what the **site** may display. For `tarpit` it is `"success"` (fake). Only `/api/judge/*` reveals the truth.
+- `shown_as` is what the **site's page** may display. For `tarpit` it is `"success"` (fake). The real status: `/api/siteverify` (site's server) and `/api/judge/*` (demo).
+- Site secrets: env `OROBOROS_SITE_KEYS="lumen-bank:<secret>,shop:<secret>"`. Unset → dev-only default `lumen-bank:dev-only-lumen-secret` (never in production).
 - `step_up` = play a game **and** "confirm in your bank app" (for the demo: game + biometric).
 - Sessions expire after 2 min (an unfinished expired session reads as `denied`). One device per session: second claim → `409`.
-- Claim result: `allow` → status `allowed` at once, `tarpit` → `tarpit` at once; `challenge`/`step_up` → `claimed` until `/api/verify`.
+- Claim result: `allow` → status `allowed` at once; `challenge`/`step_up` → `claimed` until `/api/verify`. A sure bot gets
+  `challenge` (decoy): the session ends as `tarpit` whatever the game says.
 - Device calls with a missing/unknown Bearer token → `401`.
 - **Session games need the claiming device's token.** `GET /api/challenge?session=…` and `POST /api/verify` with a
   `session_id` (or with a challenge that was issued for a session) need `Authorization: Bearer` of the device that
@@ -65,13 +74,14 @@ bank                polls GET /api/sessions/{id} until status is final
 | | |
 |---|---|
 | ✅ `GET /api/challenge?kind=tilt-ball` (or `kind=sword`) | → `{"id", "kind", "seed", "expires_at"}` · ✅ `&session={id}` (session must be `claimed`; kind defaults to its `challenge_kind`; **needs the claiming device's Bearer**) |
-| ✅ `POST /api/verify` | `{"challenge_id", "telemetry": [{"t", "type", "data"}]}` → `{"challenge_id", "human_score", "verdict", "signals"}` · ✅ optional `"session_id"` + optional device Bearer: result stored for the device; session → `allowed` (human) / `denied` (unsure, or a bot verdict we're not sure of) / `tarpit` (**sure** bot, see below) |
+| ✅ `POST /api/verify` | `{"challenge_id", "telemetry": [{"t", "type", "data"}]}` → `{"challenge_id", "human_score", "verdict", "signals"}` **only without a session** (web demo `/`). With a session (`"session_id"` or a challenge issued for one) → **`{"ok": true}` only**; result stored for the device; session → `allowed` (human) / `denied` (unsure, or a bot verdict we're not sure of) / `tarpit` (**sure** bot or decoy) |
 
 Telemetry event types: see the `telemetry-format` skill.
 
 ### WebView ↔ app messages (P2 ↔ P3) — ✅ web side done (`frontend/src/pages/Play.tsx`)
 `/play?session={id}&kind={challenge_kind}` runs that game (`tilt-ball` or `sword`; missing/unknown → `tilt-ball`), then calls
-`window.ReactNativeWebView?.postMessage(JSON.stringify({"type": "done", "verdict": …, "session_id": …}))`.
+`window.ReactNativeWebView?.postMessage(JSON.stringify({"type": "done", "session_id": …}))` — **no `verdict`** (verify in a session
+no longer returns one; 🟡 web: drop the field, use `api.verifySession`).
 The app closes the WebView on `done`. On error: `{"type": "error", "message": …}`.
 The app injects `window.OROBOROS = {"token": "<device_token>"}` with `injectedJavaScriptBeforeContentLoaded`
 (never put the token in the URL); the page sends it as `Authorization: Bearer …` to `/api/verify`.
@@ -118,9 +128,24 @@ device · the previous game was also `bot`. A bot verdict without any of these i
 session `denied`, next claim `step_up`.
 
 ### Decision at claim
-1. last game is a **sure** bot → `tarpit` · last game is a bot verdict we're not sure of → `step_up`
+1. a **sure** bot in the last 7 days → `tarpit` (internal; on the wire it's a decoy `challenge`) · last game is a bot
+   verdict we're not sure of → `step_up`
 2. fewer than 3 games (tutorial not finished) → `challenge`
 3. otherwise by trust: `≥ 75 allow` · `40–75 challenge` · `< 40 step_up`
+4. risk on an `allow`: session `amount ≥ 1000` → `challenge`; and a **20 % spot-check** → `challenge`
+   (deterministic per session id, keyed by `OROBOROS_SPOT_SECRET`)
 
 So **only a sure bot is ever tarpitted** — low trust alone (new or clumsy human) means "play again".
+The `games` part is halved when the last game is older than 7 days (trust fades if you stop showing up).
 `challenge_kind` alternates `tilt-ball` / `sword` by number of games played.
+
+## Demo bank server (Lumen Bank, fictional) — what a real site's backend does
+| | |
+|---|---|
+| ✅ `POST /demo-bank/transfer` | `{"session_id", "amount"}` → `{"shown": "success" \| "denied", "real": "done" \| "blocked_for_review" \| "denied", "balance"}`. Calls siteverify internally with the lumen-bank key; money moves **only** on `allowed`. `pending` → `409`, amount ≠ verified amount → `400`, same session twice → `409` |
+| ✅ `GET /demo-bank/balance` | → `{"balance": 12500.0}` (in memory, restart = reset) |
+
+- `real` exists only for the demo panel — a real bank would never send it to the browser.
+- 🟡 web (`/bank`): after `shown_as` is final, call `api.bankTransfer(session_id, amount)` and show `shown`; the demo
+  panel may show `real` + balance. Dev server: proxy `/demo-bank` to `:8000` like `/api`.
+

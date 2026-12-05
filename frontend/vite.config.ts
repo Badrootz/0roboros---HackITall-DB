@@ -9,6 +9,7 @@ export default defineConfig({
     allowedHosts: true, // allow HTTPS tunnel hostnames (cloudflared / ngrok)
     proxy: {
       '/api': 'http://localhost:8000',
+      '/demo-bank': 'http://localhost:8000',
     },
   },
 })

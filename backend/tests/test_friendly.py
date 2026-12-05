@@ -14,7 +14,7 @@ from app.models import Verdict
 from app.trust.decide import decide
 from app.trust.engine import NO_CONTACTS_VALUE, trust_for
 from scripts.seed_demo import human_week
-from tests.test_flow import new_session, register, status, telemetry
+from tests.test_flow import new_session, real_status, register, status, telemetry
 
 client = TestClient(app)
 
@@ -189,8 +189,8 @@ def test_shaky_bot_verdict_in_a_session_is_denied_not_tarpitted(monkeypatch):
     client.post(f"/api/sessions/{sid}/claim", headers=auth)
     c = client.get(f"/api/challenge?session={sid}", headers=auth).json()
     body = {"challenge_id": c["id"], "session_id": sid, "telemetry": telemetry(c["seed"], "bot")}
-    assert client.post("/api/verify", json=body, headers=auth).json()["verdict"] == "bot"
-    assert status(sid) == {"status": "denied", "shown_as": "denied"}
+    assert client.post("/api/verify", json=body, headers=auth).json() == {"ok": True}
+    assert status(sid) == {"shown_as": "denied"} and real_status(sid) == "denied"
 
     sid2 = new_session()  # next time: play again (+ biometric), not a fake success
     assert client.post(f"/api/sessions/{sid2}/claim", headers=auth).json()["decision"] == "step_up"

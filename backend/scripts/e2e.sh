@@ -28,8 +28,12 @@ CID=$(echo "$R" | j "['id']"); SEED=$(echo "$R" | j "['seed']")
 show "8. verify with BOT telemetry (perfect PD controller from sim_tilt_ball.py)"
 BODY=$(mktemp); trap 'rm -f $BODY' EXIT
 bot_body $CID $SID $SEED bot > $BODY
-curl -s -X POST $B/api/verify -H "$H" -H "$A" --data @$BODY | $PY -c "import sys,json;d=json.load(sys.stdin);print({k:d[k] for k in ('human_score','verdict')})"
-show "9. what the BANK sees"; curl -s $B/api/sessions/$SID
+curl -s -X POST $B/api/verify -H "$H" -H "$A" --data @$BODY   # session mode: only {"ok":true}
+show "9. what the bank PAGE (and the bot) sees"; curl -s $B/api/sessions/$SID
+show "9b. what the bank SERVER learns (siteverify, dev key)"
+curl -s -X POST $B/api/siteverify -H "$H" -H "Authorization: Bearer ${SITE_SECRET:-dev-only-lumen-secret}" -d "{\"session_id\":\"$SID\"}"
+show "9c. bank server transfer"
+curl -s -X POST $B/demo-bank/transfer -H "$H" -d "{\"session_id\":\"$SID\",\"amount\":500}"
 show "10. signals"
 curl -s -X POST $B/api/signals/location -H "$H" -H "Authorization: Bearer $T2" -d '{"day":"2026-12-05","samples":40,"places":3,"regularity":0.8,"moving_minutes":95,"night_home":true,"mocked_samples":0}'; echo
 curl -s -X POST $B/api/signals/ble -H "$H" -H "Authorization: Bearer $T2" -d '{"contacts":[{"peer_id":"r_abc","seen_at":"2026-12-05T10:00:00Z","rssi":-60}]}'; echo

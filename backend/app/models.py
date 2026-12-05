@@ -61,8 +61,9 @@ SessionStatusName = Literal["pending", "claimed", "allowed", "denied", "tarpit"]
 
 
 class SessionStatus(BaseModel):
-    status: SessionStatusName
-    # what the site may display (tarpit → "success")
+    """Public (the browser polls it, a bot can too): only what may be displayed. Tarpit → "success".
+    The real status is only in /api/siteverify (site's server) and /api/judge."""
+
     shown_as: Literal["pending", "success", "denied"]
 
 
@@ -70,7 +71,7 @@ Decision = Literal["allow", "challenge", "step_up", "tarpit"]
 
 
 class ClaimResult(BaseModel):
-    decision: Decision
+    decision: Literal["allow", "challenge", "step_up"]  # never "tarpit" (a sure bot gets a decoy)
     challenge_kind: Literal["tilt-ball", "sword"] | None = None
 
 
@@ -104,6 +105,17 @@ class Onboarding(BaseModel):
     games_needed: int
     done: bool
     next_kind: Literal["tilt-ball", "sword"] | None = None  # null once done
+
+
+class SiteVerifyRequest(BaseModel):
+    session_id: str
+
+
+class SiteVerifyResult(BaseModel):
+    status: Literal["allowed", "denied", "tarpit", "pending"]  # pending = not decided yet
+    decided_at: datetime | None = None
+    action: str
+    amount: float | None = None
 
 
 class Ack(BaseModel):

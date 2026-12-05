@@ -1,4 +1,8 @@
-"""QR verification sessions: pending → claimed → allowed | denied | tarpit (docs/API.md)."""
+"""QR verification sessions: pending → claimed → allowed | denied | tarpit (docs/API.md).
+
+Nothing a bot can reach reveals a tarpit: the public status is only `shown_as`, claim never says
+"tarpit" (a sure bot gets a decoy game), and responses take the same time (timing.even_timing).
+The real status is for the site's server (/api/siteverify) and the demo judge only."""
 
 import secrets
 from datetime import timedelta
@@ -9,7 +13,8 @@ from sqlmodel import Session
 from ..auth import current_device
 from ..db import Device, VerifySession, get_db, now, utc
 from ..models import ClaimResult, SessionCreate, SessionCreated, SessionStatus
-from ..trust.decide import decide
+from ..timing import even_timing
+from ..trust.decide import decide, next_kind
 
 router = APIRouter(prefix="/api", tags=["sessions"])
 
@@ -30,11 +35,16 @@ def load_session(db: Session, session_id: str) -> VerifySession:
     if s is None:
         raise HTTPException(404, "unknown session")
     if s.status not in FINAL and s.expires_at < now():
-        s.status = "denied"  # nobody finished in time
+        finish(s, "denied")  # nobody finished in time
         db.add(s)
         db.commit()
         db.refresh(s)
     return s
+
+
+def finish(s: VerifySession, status: str) -> None:
+    s.status = status
+    s.decided_at = now()
 
 
 @router.post("/sessions", response_model=SessionCreated)
@@ -56,23 +66,32 @@ def create_session(req: SessionCreate, db: Session = Depends(get_db)) -> Session
 @router.get("/sessions/{session_id}", response_model=SessionStatus)
 def get_session(session_id: str, db: Session = Depends(get_db)) -> SessionStatus:
     s = load_session(db, session_id)
-    return SessionStatus(status=s.status, shown_as=SHOWN_AS[s.status])
+    return SessionStatus(shown_as=SHOWN_AS[s.status])
 
 
 @router.post("/sessions/{session_id}/claim", response_model=ClaimResult)
 def claim_session(
     session_id: str, device: Device = Depends(current_device), db: Session = Depends(get_db)
 ) -> ClaimResult:
-    s = load_session(db, session_id)
-    if s.device_id is not None:
-        raise HTTPException(409, "session already claimed")
-    if s.status != "pending":
-        raise HTTPException(410, "session expired")
-    decision, kind = decide(db, device)
-    s.device_id, s.decision, s.challenge_kind = device.id, decision, kind
-    s.expires_at = now() + TTL  # fresh 2 min from the claim, so the game can't expire mid-play
-    # allow / tarpit are decided right here; challenge / step_up wait for /api/verify.
-    s.status = {"allow": "allowed", "tarpit": "tarpit"}.get(decision, "claimed")
-    db.add(s)
-    db.commit()
-    return ClaimResult(decision=decision, challenge_kind=kind)
+    with even_timing():
+        s = load_session(db, session_id)
+        if s.device_id is not None:
+            raise HTTPException(409, "session already claimed")
+        if s.status != "pending":
+            raise HTTPException(410, "session expired")
+        decision, kind = decide(db, device, s)
+        if decision == "tarpit":
+            # never say "tarpit": a sure bot plays a decoy game; the session ends as tarpit anyway
+            decision, kind = "challenge", next_kind(db, device)
+            s.decision = "tarpit"
+        else:
+            s.decision = decision
+        s.device_id, s.challenge_kind = device.id, kind
+        s.expires_at = now() + TTL  # fresh 2 min from the claim, so the game can't expire mid-play
+        if decision == "allow":
+            finish(s, "allowed")
+        else:
+            s.status = "claimed"  # challenge / step_up / decoy: decided at /api/verify
+        db.add(s)
+        db.commit()
+        return ClaimResult(decision=decision, challenge_kind=kind)

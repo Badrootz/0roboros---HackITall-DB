@@ -50,6 +50,7 @@ TRUSTED_PEERS_FOR_FULL = 2  # sum of peer trust (0..1 each) that gives people = 
 GRACE_DAYS = 14  # new accounts: the people part ramps in over this many days
 NO_CONTACTS_VALUE = 0.3
 CLUSTER_SPAN = timedelta(hours=1)
+STALE_GAMES_FACTOR = 0.5  # last game older than 7 days
 
 Part = tuple[float, str]
 
@@ -166,6 +167,10 @@ def _games(db: Session, device: Device) -> Part:
     value = sum(w * g.human_score for w, g in zip(weights, counted, strict=True)) / sum(weights)
     skipped = len(recent) - len(counted)
     note = f", {skipped} tutorial 'unsure' not counted" if skipped else ""
+    idle = now() - utc(recent[0].created_at)
+    if idle > WINDOW:  # trust fades if you stop showing up
+        value *= STALE_GAMES_FACTOR
+        note += f", last game {idle.days} days ago (halved)"
     return value, f"{head}, recent avg {value:.2f}{note}"
 
 
@@ -327,8 +332,9 @@ def _mocked_days(db: Session, device: Device) -> int:
     ).one()
 
 
-def _penalties(db: Session, device: Device) -> list[str]:
-    out = []
+def recent_sure_bot(db: Session, device: Device) -> bool:
+    """Caught as a sure bot in the last 7 days. Sticky on purpose: playing the decoy game well
+    afterwards doesn't get a bot out of the tarpit."""
     recent_bots = db.exec(
         select(GameResult).where(
             GameResult.device_id == device.id,
@@ -336,7 +342,12 @@ def _penalties(db: Session, device: Device) -> list[str]:
             GameResult.created_at >= now() - WINDOW,
         )
     ).all()
-    if any(sure_bot(db, device, g) for g in recent_bots):
+    return any(sure_bot(db, device, g) for g in recent_bots)
+
+
+def _penalties(db: Session, device: Device) -> list[str]:
+    out = []
+    if recent_sure_bot(db, device):
         out.append("sure bot verdict in last 7 days")
     if _mocked_days(db, device):
         out.append("mocked GPS")

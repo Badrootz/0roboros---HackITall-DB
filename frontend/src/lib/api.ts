@@ -26,16 +26,38 @@ export type Verdict = {
 export type SessionStatus = 'pending' | 'claimed' | 'allowed' | 'denied' | 'tarpit'
 /** What the SITE may display. Tarpit is shown as 'success' — only /api/judge/* knows the truth. */
 export type ShownAs = 'pending' | 'success' | 'denied'
+/** Internal decision (only /api/judge shows 'tarpit'). */
 export type Decision = 'allow' | 'challenge' | 'step_up' | 'tarpit'
+/** What claim returns: never 'tarpit' — a sure bot gets a decoy 'challenge'. */
+export type ClaimDecision = 'allow' | 'challenge' | 'step_up'
 
 export type NewSessionRequest = { site: string; action: string; amount?: number }
 export type NewSession = { session_id: string; qr_url: string; expires_at: string }
-export type SessionState = { status: SessionStatus; shown_as: ShownAs }
-export type ClaimResult = { decision: Decision; challenge_kind: 'tilt-ball' | 'sword' | null }
+/** Public session state: only what the page may show (no real status — that's server-side siteverify). */
+export type SessionState = { shown_as: ShownAs }
+export type ClaimResult = { decision: ClaimDecision; challenge_kind: 'tilt-ball' | 'sword' | null }
+/** POST /api/verify in session mode answers only this (no verdict / score / signals). */
+export type SessionVerifyAck = { ok: true }
+
+// ---- demo bank server (Lumen Bank, fictional) --------------------------------
+
+/** `real` is for the demo panel only; show the customer `shown`. */
+export type BankTransfer = {
+  shown: 'success' | 'denied'
+  real: 'done' | 'blocked_for_review' | 'denied'
+  balance: number
+}
 
 // ---- devices (the app does this; the web "phone" at /phone too, for tests) -------
 
 export type DeviceCreated = { device_id: string; device_token: string }
+/** Tutorial progress (3 games after registering). Never the trust score. */
+export type Onboarding = {
+  games_done: number
+  games_needed: number
+  done: boolean
+  next_kind: 'tilt-ball' | 'sword' | null
+}
 
 // ---- judge dashboard (demo only) -------------------------------------------
 
@@ -85,7 +107,8 @@ export const api = {
     return fetch(`/api/challenge?${q}`, { headers: deviceAuth() }).then((r) => json<Challenge>(r))
   },
 
-  /** With session_id (from /play) the result counts for the device + resolves the session. */
+  /** Without a session (web demo): the full verdict.
+   * @deprecated with `session_id` — the backend now answers only {ok: true}; use `verifySession`. */
   verify: (challenge_id: string, telemetry: TelemetryEvent[], session_id?: string) =>
     fetch('/api/verify', {
       method: 'POST',
@@ -94,6 +117,14 @@ export const api = {
         session_id ? { challenge_id, telemetry, session_id } : { challenge_id, telemetry },
       ),
     }).then((r) => json<Verdict>(r)),
+
+  /** From /play in a session: counts for the device + resolves the session. Learns nothing back. */
+  verifySession: (challenge_id: string, telemetry: TelemetryEvent[], session_id: string) =>
+    fetch('/api/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...deviceAuth() },
+      body: JSON.stringify({ challenge_id, telemetry, session_id }),
+    }).then((r) => json<SessionVerifyAck>(r)),
 
   createSession: (body: NewSessionRequest) =>
     fetch('/api/sessions', {
@@ -113,6 +144,21 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ platform, model }),
     }).then((r) => json<DeviceCreated>(r)),
+
+  onboarding: (token: string) =>
+    fetch('/api/devices/me/onboarding', {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => json<Onboarding>(r)),
+
+  /** Lumen Bank's server: moves money only if siteverify says "allowed". */
+  bankTransfer: (session_id: string, amount: number) =>
+    fetch('/demo-bank/transfer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id, amount }),
+    }).then((r) => json<BankTransfer>(r)),
+
+  bankBalance: () => fetch('/demo-bank/balance').then((r) => json<{ balance: number }>(r)),
 
   claimSession: (id: string, token: string) =>
     fetch(`/api/sessions/${encodeURIComponent(id)}/claim`, {

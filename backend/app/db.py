@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import JSON, Column, UniqueConstraint
+from sqlalchemy import JSON, Column, UniqueConstraint, inspect, text
 from sqlmodel import Field, Session, SQLModel, create_engine
 
 DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "oroboros.db"
@@ -45,6 +45,7 @@ class VerifySession(SQLModel, table=True):
     challenge_kind: str | None = None
     created_at: datetime = Field(default_factory=now)
     expires_at: datetime
+    decided_at: datetime | None = None  # when the status became final
 
 
 class GameResult(SQLModel, table=True):
@@ -99,6 +100,19 @@ engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread"
 
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
+    _add_missing_columns()
+
+
+def _add_missing_columns() -> None:
+    """create_all doesn't alter existing tables: add columns introduced after a DB was created."""
+    added = {"sessions": {"decided_at": "DATETIME"}}
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table, cols in added.items():
+            have = {c["name"] for c in insp.get_columns(table)}
+            for name, sql_type in cols.items():
+                if name not in have:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
 
 
 def get_db() -> Iterator[Session]:

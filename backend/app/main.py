@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .db import init_db
-from .routers import challenges, devices, judge, sessions, signals
+from .routers import challenges, demo_bank, devices, judge, sessions, signals, siteverify
 
 init_db()  # create tables if missing (idempotent)
 
@@ -18,6 +18,8 @@ app.include_router(devices.router)
 app.include_router(sessions.router)
 app.include_router(signals.router)
 app.include_router(judge.router)
+app.include_router(siteverify.router)
+app.include_router(demo_bank.router)
 
 
 @app.get("/api/health")
