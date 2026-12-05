@@ -1,11 +1,15 @@
 import QRCode from 'qrcode'
 import { useEffect, useRef, useState } from 'react'
-import type { NewSession } from '../lib/api'
+import type { BankTransfer, NewSession } from '../lib/api'
 import { backend, MOCK, mockApi, withMock } from '../lib/mock'
 
 // Lumen Bank — a FICTIONAL bank for the demo (never real bank names/logos).
-// Transfer → POST /api/sessions → QR → phone scans with 0roboros → we poll until shown_as is final.
-// The bank only ever sees shown_as: a tarpitted bot gets "success" here, the truth is on /judge.
+// Transfer → POST /api/sessions → QR → phone scans with 0roboros → we poll until shown_as is final →
+// the bank's SERVER (/demo-bank/transfer) asks 0roboros for the real outcome (siteverify) and moves
+// money only if it is "allowed". A tarpitted bot is shown "success" but nothing moves.
+// The dark "Bank server" panel is demo-only: a real bank never sends `real` to the browser.
+
+type Ledger = { at: string; amount: number; to: string } & Pick<BankTransfer, 'shown' | 'real'>
 
 type Step = 'form' | 'verify' | 'success' | 'denied' | 'expired' | 'error'
 
@@ -21,7 +25,34 @@ export default function Bank() {
   const [to, setTo] = useState('Maria Ionescu')
   const [session, setSession] = useState<NewSession | null>(null)
   const [error, setError] = useState('')
-  const [balance, setBalance] = useState(4_820.35)
+  const [balance, setBalance] = useState<number | null>(null)
+  const [ledger, setLedger] = useState<Ledger[]>([])
+  const settled = useRef<string | null>(null) // session already sent to the bank server
+
+  useEffect(() => {
+    backend
+      .bankBalance()
+      .then((b) => setBalance(b.balance))
+      .catch(() => {})
+  }, [])
+
+  /** Verification finished on the phone → the bank's server decides what really happens. */
+  async function settle(s: NewSession) {
+    if (settled.current === s.session_id) return
+    settled.current = s.session_id
+    try {
+      const r = await backend.bankTransfer(s.session_id, amount)
+      setBalance(r.balance)
+      setLedger((l) => [
+        { at: new Date().toLocaleTimeString(), amount, to, shown: r.shown, real: r.real },
+        ...l,
+      ])
+      setStep(r.shown === 'success' ? 'success' : 'denied')
+    } catch (err) {
+      setError(`The bank server refused the transfer (${String(err)}).`)
+      setStep('error')
+    }
+  }
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
@@ -43,19 +74,23 @@ export default function Bank() {
     if (step !== 'verify' || !session) return
     const expires = new Date(session.expires_at).getTime()
     const id = setInterval(async () => {
-      if (Date.now() > expires) return setStep('expired')
+      // the backend restarts the 2 min at claim (so a game can't expire mid-play) and then answers
+      // "denied" by itself; this is only a fallback if nobody ever scanned
+      if (Date.now() > expires + 2 * 60_000) return setStep('expired')
       try {
         const st = await backend.getSession(session.session_id)
-        if (st.shown_as === 'success') {
-          setBalance((b) => b - amount)
-          setStep('success')
-        } else if (st.shown_as === 'denied') setStep('denied')
+        if (st.shown_as !== 'pending') {
+          clearInterval(id)
+          await settle(session)
+        }
       } catch {
         /* keep polling through hiccups */
       }
     }, POLL_MS)
     return () => clearInterval(id)
-  }, [step, session, amount])
+    // settle() reads the current form values on purpose
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, session])
 
   const reset = () => {
     setSession(null)
@@ -86,7 +121,7 @@ export default function Bank() {
         <section className="rounded-2xl bg-white p-6 shadow-sm">
           <p className="text-sm text-slate-500">Current account</p>
           <p className="font-mono text-xs text-slate-400">LU00 LUMN 0000 1234 5678</p>
-          <p className="mt-4 text-3xl font-semibold">{fmt(balance)}</p>
+          <p className="mt-4 text-3xl font-semibold">{balance === null ? '…' : fmt(balance)}</p>
           <ul className="mt-6 space-y-2 text-sm">
             {[
               ['Coffee Corner', -4.5],
@@ -163,6 +198,8 @@ export default function Bank() {
           )}
         </section>
       </main>
+
+      <BankServer ledger={ledger} />
 
       <footer className="pb-6 text-center text-xs text-slate-400">
         Lumen Bank is a fictional bank for a hackathon demo ·{' '}
@@ -261,5 +298,40 @@ function Final(props: {
         New transfer
       </button>
     </div>
+  )
+}
+
+const REAL: Record<BankTransfer['real'], [string, string]> = {
+  done: ['money sent', 'text-emerald-400'],
+  blocked_for_review: ['blocked: 0roboros says bot → fraud review', 'text-red-400'],
+  denied: ['not sent', 'text-slate-400'],
+}
+
+/** Demo-only view of the bank's server side: what really happened to each transfer. */
+function BankServer({ ledger }: { ledger: Ledger[] }) {
+  return (
+    <section className="mx-auto mb-8 max-w-4xl px-6">
+      <div className="rounded-2xl bg-slate-900 p-5 font-mono text-sm text-slate-200">
+        <p className="text-xs tracking-wider text-slate-400 uppercase">
+          Bank server · demo only — a real bank never shows this to the customer
+        </p>
+        {ledger.length === 0 ? (
+          <p className="mt-3 text-slate-500">No transfers yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-1.5">
+            {ledger.map((l, i) => (
+              <li key={i} className="flex flex-wrap gap-x-3">
+                <span className="text-slate-500">{l.at}</span>
+                <span>
+                  {fmt(l.amount)} → {l.to}
+                </span>
+                <span className="text-slate-500">customer saw: {l.shown}</span>
+                <span className={REAL[l.real][1]}>server: {REAL[l.real][0]}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
   )
 }

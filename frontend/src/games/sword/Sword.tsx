@@ -48,13 +48,17 @@ const HINT: Record<SwordPlayer, string> = {
 type Props = {
   player: SwordPlayer
   onExit?: () => void
-  /** /play inside the app: verify against this session and DON'T show the verdict (tarpit rule). */
+  /** In the app (/play, /phone) the page never learns or shows a verdict (tarpit rule):
+   * with `session` the game is checked with api.verifySession (answer: {ok: true} only);
+   * with `quiet` (onboarding games, no session) it uses api.verify but shows nothing. */
   session?: string
-  onVerdict?: (v: Verdict) => void
+  quiet?: boolean
+  onFinished?: () => void
   onError?: (message: string) => void
 }
 
-export default function Sword({ player, onExit, session, onVerdict, onError }: Props) {
+export default function Sword({ player, onExit, session, quiet, onFinished, onError }: Props) {
+  const inApp = Boolean(session || quiet)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const previewRef = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<Phase>('loading')
@@ -63,9 +67,9 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [run, setRun] = useState(0)
-  const cb = useRef({ onVerdict, onError })
+  const cb = useRef({ onFinished, onError })
   useEffect(() => {
-    cb.current = { onVerdict, onError }
+    cb.current = { onFinished, onError }
   })
 
   useEffect(() => {
@@ -323,28 +327,41 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
           playing = false
           tracker?.stop()
           setPhase('scoring')
-          api
-            .verify(challenge.id, rec.events(), session)
-            .then((v) => {
-              if (cancelled) return
-              if (!session) {
-                setVerdict(v)
-                // demo page only (never in the app flow): keep the raw game for "Save recording"
-                setDraft({
-                  kind: 'sword',
-                  seed: challenge.seed,
-                  challenge_id: challenge.id,
-                  player,
-                  verdict: v.verdict,
-                  human_score: v.human_score,
-                  signals: v.signals,
-                  events: rec.events(),
-                })
-              }
-              setPhase('done')
-              cb.current.onVerdict?.(v)
-            })
-            .catch((e) => !cancelled && fail(String(e)))
+          const events = rec.events()
+          const finished = () => {
+            if (cancelled) return
+            setPhase('done')
+            cb.current.onFinished?.()
+          }
+          if (session) {
+            // app flow: the answer is only {ok: true} — nothing to show, nothing to learn
+            api
+              .verifySession(challenge.id, events, session)
+              .then(finished)
+              .catch((e) => !cancelled && fail(String(e)))
+          } else {
+            api
+              .verify(challenge.id, events)
+              .then((v) => {
+                if (cancelled) return
+                if (!quiet) {
+                  setVerdict(v)
+                  // demo page only (never in the app flow): keep the raw game for "Save recording"
+                  setDraft({
+                    kind: 'sword',
+                    seed: challenge.seed,
+                    challenge_id: challenge.id,
+                    player,
+                    verdict: v.verdict,
+                    human_score: v.human_score,
+                    signals: v.signals,
+                    events,
+                  })
+                }
+                finished()
+              })
+              .catch((e) => !cancelled && fail(String(e)))
+          }
         }
         raf = requestAnimationFrame(frame)
       })
@@ -355,7 +372,7 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
       cancelAnimationFrame(raf)
       cleanups.forEach((f) => f())
     }
-  }, [player, run, session])
+  }, [player, run, session, quiet])
 
   function again() {
     setVerdict(null)
@@ -397,7 +414,7 @@ export default function Sword({ player, onExit, session, onVerdict, onError }: P
       {verdict && <Result verdict={verdict} />}
       {draft && <SaveRecording draft={draft} />}
 
-      {!session && (phase === 'done' || phase === 'error') && (
+      {!inApp && (phase === 'done' || phase === 'error') && (
         <div className="flex gap-3">
           <button
             onClick={again}

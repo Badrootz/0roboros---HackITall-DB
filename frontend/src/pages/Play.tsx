@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import Sword from '../games/sword/Sword'
 import TiltBall from '../games/tilt-ball/TiltBall'
-import type { Verdict } from '../lib/api'
 import { preloadHandModel } from '../lib/hand'
 
-// Opened by the 0roboros app in a full-screen WebView: {base}/play?session={id}&kind={challenge_kind}
-// (kind = what POST /api/sessions/{id}/claim returned; missing/unknown → tilt-ball).
-// The app injects window.OROBOROS = { token } before load; api.verify sends it as a Bearer token.
-// We never show the verdict here — a bot must not learn whether it passed (tarpit rule).
+// Opened by the 0roboros app in a full-screen WebView (docs/API.md):
+//   {base}/play?session={id}&kind={challenge_kind}   a verification (kind from the claim answer)
+//   {base}/play?onboarding=1&kind={next_kind}         a tutorial game right after registering
+// Missing/unknown kind → tilt-ball. The app injects window.OROBOROS = { token } before load; the API
+// calls send it as a Bearer token. The page never learns or shows a verdict (tarpit rule): in a session
+// the backend answers {ok: true}; in onboarding the game is played "quiet".
 
 const params = new URLSearchParams(location.search)
 const session = params.get('session') ?? ''
+const onboarding = params.get('onboarding') === '1'
 const kind = params.get('kind') === 'sword' ? 'sword' : 'tilt-ball'
 
 const HOW_TO = {
@@ -19,29 +21,30 @@ const HOW_TO = {
   sword: 'Raise one hand and move it left and right to catch 6 falling swords (about 15 seconds).',
 }
 
-type Msg =
-  { type: 'done'; verdict: string; session_id: string } | { type: 'error'; message: string }
+type Msg = { type: 'done'; session_id?: string } | { type: 'error'; message: string }
 
 function tellApp(msg: Msg) {
   window.ReactNativeWebView?.postMessage(JSON.stringify(msg))
 }
 
+const MISSING = !session && !onboarding
+
 export default function Play() {
   const [step, setStep] = useState<'intro' | 'playing' | 'done' | 'error'>(
-    session ? 'intro' : 'error',
+    MISSING ? 'error' : 'intro',
   )
   const [error, setError] = useState(
-    session ? '' : 'Missing session. Open this page from the 0roboros app.',
+    MISSING ? 'Missing session. Open this page from the 0roboros app.' : '',
   )
 
   useEffect(() => {
     preloadHandModel().catch(() => {})
-    if (!session) tellApp({ type: 'error', message: 'missing session' })
+    if (MISSING) tellApp({ type: 'error', message: 'missing session' })
   }, [])
 
-  function finish(v: Verdict) {
+  function finish() {
     setStep('done')
-    tellApp({ type: 'done', verdict: v.verdict, session_id: session })
+    tellApp(session ? { type: 'done', session_id: session } : { type: 'done' })
   }
 
   function fail(message: string) {
@@ -50,13 +53,18 @@ export default function Play() {
     tellApp({ type: 'error', message })
   }
 
+  const game = { player: 'hand' as const, onFinished: finish, onError: fail }
+  const mode = session ? { session } : { quiet: true }
+
   return (
     <main className="flex min-h-full flex-col items-center justify-center gap-6 p-6">
       {step === 'intro' && (
         <>
           <header className="text-center">
             <p className="text-xs font-medium tracking-widest uppercase opacity-50">0roboros</p>
-            <h1 className="mt-1 text-2xl font-semibold">Quick check</h1>
+            <h1 className="mt-1 text-2xl font-semibold">
+              {onboarding && !session ? 'Getting to know you' : 'Quick check'}
+            </h1>
             <p className="mt-2 max-w-xs text-sm opacity-70">
               {HOW_TO[kind]} Video never leaves your phone.
             </p>
@@ -71,17 +79,15 @@ export default function Play() {
       )}
 
       {step === 'playing' &&
-        (kind === 'sword' ? (
-          <Sword player="hand" session={session} onVerdict={finish} onError={fail} />
-        ) : (
-          <TiltBall player="hand" session={session} onVerdict={finish} onError={fail} />
-        ))}
+        (kind === 'sword' ? <Sword {...game} {...mode} /> : <TiltBall {...game} {...mode} />)}
 
       {step === 'done' && (
         <div className="text-center">
           <div className="text-5xl">✓</div>
           <h1 className="mt-3 text-2xl font-semibold">Thanks, all done</h1>
-          <p className="mt-2 text-sm opacity-70">You can go back to the site.</p>
+          <p className="mt-2 text-sm opacity-70">
+            {session ? 'You can go back to the site.' : 'You can go back to the app.'}
+          </p>
         </div>
       )}
 

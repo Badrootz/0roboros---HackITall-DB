@@ -30,7 +30,7 @@ A new device plays **3 short games** (tilt-ball, sword, tilt-ball) right after r
 "learn how 0roboros works", not as a test. They are normal games **without a session**: `GET /api/challenge?kind={next_kind}`
 then `POST /api/verify` with the device Bearer and no `session_id` → stored for the device.
 - app (P3): after register, loop `GET /api/devices/me/onboarding` → open WebView `/play?onboarding=1&kind={next_kind}` until `done`.
-- web (P2): `/play?onboarding=1` = same game, no `?session=` required, verify without `session_id`, then `postMessage({"type": "done"})`.
+- ✅ web (P2): `/play?onboarding=1` = same game, no `?session=` required, verify without `session_id`, then `postMessage({"type": "done"})`.
 - an `unsure` in the tutorial doesn't count against the device; claims before the tutorial is done get `challenge`.
 
 ## Verification sessions (QR flow)
@@ -81,7 +81,7 @@ Telemetry event types: see the `telemetry-format` skill.
 ### WebView ↔ app messages (P2 ↔ P3) — ✅ web side done (`frontend/src/pages/Play.tsx`)
 `/play?session={id}&kind={challenge_kind}` runs that game (`tilt-ball` or `sword`; missing/unknown → `tilt-ball`), then calls
 `window.ReactNativeWebView?.postMessage(JSON.stringify({"type": "done", "session_id": …}))` — **no `verdict`** (verify in a session
-no longer returns one; 🟡 web: drop the field, use `api.verifySession`).
+no longer returns one; ✅ web uses `api.verifySession`). In onboarding (`?onboarding=1`): `{"type": "done"}` only.
 The app closes the WebView on `done`. On error: `{"type": "error", "message": …}`.
 The app injects `window.OROBOROS = {"token": "<device_token>"}` with `injectedJavaScriptBeforeContentLoaded`
 (never put the token in the URL); the page sends it as `Authorization: Bearer …` to `/api/verify`.
@@ -146,6 +146,6 @@ The `games` part is halved when the last game is older than 7 days (trust fades 
 | ✅ `GET /demo-bank/balance` | → `{"balance": 12500.0}` (in memory, restart = reset) |
 
 - `real` exists only for the demo panel — a real bank would never send it to the browser.
-- 🟡 web (`/bank`): after `shown_as` is final, call `api.bankTransfer(session_id, amount)` and show `shown`; the demo
+- ✅ web (`/bank`): after `shown_as` is final, call `api.bankTransfer(session_id, amount)` and show `shown`; the demo
   panel may show `real` + balance. Dev server: proxy `/demo-bank` to `:8000` like `/api`.
 

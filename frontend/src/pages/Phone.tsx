@@ -69,13 +69,12 @@ export default function Phone() {
     try {
       const c = await api.claimSession(parseSession(code), device.device_token)
       setClaim(c)
-      if (c.decision === 'challenge' || c.decision === 'step_up') {
-        window.OROBOROS = { token: device.device_token } // what the app injects into the WebView
-        setStep('playing')
-      } else if (c.decision === 'allow') {
+      if (c.decision === 'allow') {
         setStep('confirm') // trusted device: only the biometric prompt
       } else {
-        setStep('done') // tarpit: looks exactly like success
+        // challenge / step_up (a sure bot also gets a normal-looking "challenge": a decoy game)
+        window.OROBOROS = { token: device.device_token } // what the app injects into the WebView
+        setStep('playing')
       }
     } catch (e) {
       setError(String(e))
@@ -162,14 +161,14 @@ export default function Phone() {
               <Sword
                 player={who}
                 session={parseSession(code)}
-                onVerdict={afterGame}
+                onFinished={afterGame}
                 onError={fail}
               />
             ) : (
               <TiltBall
                 player={who}
                 session={parseSession(code)}
-                onVerdict={afterGame}
+                onFinished={afterGame}
                 onError={fail}
               />
             ))}

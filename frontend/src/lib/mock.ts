@@ -3,6 +3,7 @@
 // Sessions live in localStorage so /bank and /judge in two tabs see the same data.
 
 import type {
+  BankTransfer,
   JudgeDevice,
   JudgeSession,
   NewSession,
@@ -17,6 +18,8 @@ export const MOCK = new URLSearchParams(location.search).has('mock')
 
 type MockSession = JudgeSession & { device_id?: string; expires_at: string }
 const KEY = 'oroboros.mock.sessions'
+const BALANCE = 'oroboros.mock.balance'
+const START_BALANCE = 12_500
 
 const load = (): MockSession[] => JSON.parse(localStorage.getItem(KEY) ?? '[]')
 const save = (s: MockSession[]) => localStorage.setItem(KEY, JSON.stringify(s.slice(-30)))
@@ -76,7 +79,7 @@ export const mockApi = {
   getSession: (id: string): Promise<SessionState> => {
     const s = load().find((x) => x.session_id === id)
     if (!s) return Promise.reject(new Error('404 session not found'))
-    return delay({ status: s.status, shown_as: s.shown_as })
+    return delay({ shown_as: s.shown_as })
   },
 
   judgeDevices: (): Promise<JudgeDevice[]> => {
@@ -87,6 +90,22 @@ export const mockApi = {
         sessions: sessions.filter((s) => s.device_id === d.device_id).reverse(),
       })),
     )
+  },
+
+  bankBalance: () => delay({ balance: Number(localStorage.getItem(BALANCE) ?? START_BALANCE) }),
+
+  /** Fake Lumen Bank server: money moves only if the (fake) real status is "allowed". */
+  bankTransfer: (id: string, amount: number): Promise<BankTransfer> => {
+    const s = load().find((x) => x.session_id === id)
+    let balance = Number(localStorage.getItem(BALANCE) ?? START_BALANCE)
+    if (s?.status === 'allowed') {
+      balance -= amount
+      localStorage.setItem(BALANCE, String(balance))
+      return delay({ shown: 'success', real: 'done', balance })
+    }
+    if (s?.status === 'tarpit')
+      return delay({ shown: 'success', real: 'blocked_for_review', balance })
+    return delay({ shown: 'denied', real: 'denied', balance })
   },
 
   /** Pretend a phone claimed the session (buttons on /bank in mock mode). */
@@ -103,6 +122,8 @@ export const backend = MOCK
       createSession: api.createSession,
       getSession: api.getSession,
       judgeDevices: api.judgeDevices,
+      bankBalance: api.bankBalance,
+      bankTransfer: api.bankTransfer,
     }
 
 /** Keep ?mock when linking between pages. */
