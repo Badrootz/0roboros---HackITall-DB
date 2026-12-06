@@ -10,6 +10,7 @@ import {
 } from '../../lib/hand'
 import { createRecorder, type RecordingDraft } from '../../lib/telemetry'
 import { Result, SaveRecording } from '../tilt-ball/TiltBall'
+import { mulberry32 } from '../tilt-ball/world'
 import { makeSwordBot, type SwordBotKind } from './bots'
 import {
   activeDrop,
@@ -85,15 +86,12 @@ export default function Sword({ player, onExit, session, quiet, onFinished, onEr
     canvas.height = size * dpr
     canvas.style.width = canvas.style.height = `${size}px`
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches
-    const fg = dark ? '#f5f5f7' : '#1d1d1f'
 
     let ux = 0 // sheath x, -1..1
     let rec = createRecorder()
     let playing = false
     let t0 = 0
     const results: boolean[] = [] // caught or not, per finished sword
-    let flash: { t: number; ok: boolean } | null = null
 
     // ---- input -------------------------------------------------------------
     if (player === 'pointer') {
@@ -106,117 +104,324 @@ export default function Sword({ player, onExit, session, quiet, onFinished, onEr
     }
     const bot = player === 'bot' || player === 'sneaky' ? makeSwordBot(player) : null
 
-    // ---- drawing -----------------------------------------------------------
+    // ---- drawing (cosmetic only: nothing here feeds the game or the score) --
+    // A dojo at dusk. Petals, sparks etc. use a PRNG from the challenge seed (no Math.random).
     const X = (x: number) => size / 2 + x * (size / 2 - 24)
     const Y = (y: number) => size / 2 + y * (size / 2 - 8)
+    const floorY = Y(CATCH_Y) + 20
+    let fx = mulberry32(1)
+    let petals: { x: number; y: number; s: number; sp: number; ph: number }[] = []
+    let ridgeFar: number[] = []
+    let ridgeNear: number[] = []
+    let sparks: { x: number; y: number; vx: number; vy: number; t0: number; c: string }[] = []
+    let stuck: { x: number; tilt: number }[] = []
+    let popups: { x: number; t0: number; ok: boolean }[] = []
+    let shakeAt = -1e9
+    let wind = 0 // petals' sideways push while the wind throws a sword
 
-    function drawSword(x: number, y: number) {
-      const px = X(x)
-      const py = Y(y) // tip of the blade
-      const blade = size * 0.2
+    function initScene(seed: number) {
+      fx = mulberry32((seed ^ 0x2545f491) >>> 0)
+      petals = Array.from({ length: 22 }, () => ({
+        x: fx(),
+        y: fx(),
+        s: 2.5 + fx() * 2.5,
+        sp: 0.6 + fx() * 0.8,
+        ph: fx() * Math.PI * 2,
+      }))
+      ridgeFar = Array.from({ length: 9 }, () => 0.25 + fx() * 0.35)
+      ridgeNear = Array.from({ length: 7 }, () => 0.12 + fx() * 0.22)
+      sparks = []
+      stuck = []
+      popups = []
+      shakeAt = -1e9
+    }
+
+    /** Effects when a sword reaches the sheath line (called by the game loop). */
+    function onJudged(x: number, ok: boolean, t: number) {
+      const n = ok ? 28 : 14
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI * (0.1 + 0.8 * fx())
+        const v = (ok ? 90 : 50) + fx() * (ok ? 160 : 70)
+        sparks.push({
+          x: X(x),
+          y: ok ? Y(CATCH_Y) : floorY,
+          vx: Math.cos(a) * v,
+          vy: Math.sin(a) * v,
+          t0: t,
+          c: ok ? (fx() < 0.5 ? '#fde68a' : '#f59e0b') : '#a8a29e',
+        })
+      }
+      popups.push({ x: X(x), t0: t, ok })
+      if (!ok) {
+        stuck.push({ x, tilt: (fx() - 0.5) * 0.5 })
+        shakeAt = t
+      }
+    }
+
+    function drawSky(now: number) {
+      const horizon = floorY - size * 0.05
+      const g = ctx.createLinearGradient(0, 0, 0, horizon)
+      g.addColorStop(0, '#1e1b4b')
+      g.addColorStop(0.55, '#831843')
+      g.addColorStop(1, '#f59e0b')
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, size, floorY)
+      // moon
       ctx.save()
-      ctx.translate(px, py)
-      ctx.fillStyle = dark ? '#d1d5db' : '#9ca3af'
-      ctx.beginPath() // blade, tip down
-      ctx.moveTo(0, 0)
-      ctx.lineTo(-5, -12)
-      ctx.lineTo(-5, -blade)
-      ctx.lineTo(5, -blade)
-      ctx.lineTo(5, -12)
-      ctx.closePath()
-      ctx.fill()
-      ctx.fillStyle = '#b45309' // guard + grip
-      ctx.fillRect(-16, -blade - 6, 32, 6)
-      ctx.fillRect(-3.5, -blade - 26, 7, 20)
+      ctx.shadowColor = 'rgba(254,243,199,0.9)'
+      ctx.shadowBlur = 30
+      ctx.fillStyle = '#fef3c7'
       ctx.beginPath()
-      ctx.arc(0, -blade - 29, 5, 0, Math.PI * 2)
+      ctx.arc(size * 0.72, size * 0.24, size * 0.075, 0, Math.PI * 2)
       ctx.fill()
+      ctx.restore()
+      // mountains
+      const ridge = (hs: number[], base: number, amp: number, color: string) => {
+        ctx.fillStyle = color
+        ctx.beginPath()
+        ctx.moveTo(0, floorY)
+        hs.forEach((h, i) => ctx.lineTo((i / (hs.length - 1)) * size, base - h * amp))
+        ctx.lineTo(size, floorY)
+        ctx.closePath()
+        ctx.fill()
+      }
+      ridge(ridgeFar, horizon, size * 0.55, 'rgba(76,29,149,0.55)')
+      ridge(ridgeNear, horizon, size * 0.45, '#2e1065')
+      // paper lanterns, swaying
+      for (const [lx, ph] of [
+        [0.13, 0],
+        [0.87, 1.7],
+      ]) {
+        const sway = Math.sin(now / 900 + ph) * 0.08
+        ctx.save()
+        ctx.translate(size * lx, 0)
+        ctx.rotate(sway)
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)'
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        ctx.moveTo(0, 0)
+        ctx.lineTo(0, 22)
+        ctx.stroke()
+        ctx.shadowColor = 'rgba(251,146,60,0.9)'
+        ctx.shadowBlur = 22
+        ctx.fillStyle = '#dc2626'
+        ctx.beginPath()
+        ctx.ellipse(0, 40, 13, 18, 0, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.shadowBlur = 0
+        ctx.fillStyle = '#1c1917'
+        ctx.fillRect(-7, 21, 14, 4)
+        ctx.fillRect(-7, 56, 14, 4)
+        ctx.strokeStyle = 'rgba(254,215,170,0.5)'
+        ctx.beginPath()
+        ctx.moveTo(0, 25)
+        ctx.lineTo(0, 56)
+        ctx.stroke()
+        ctx.restore()
+      }
+    }
+
+    function drawPetals(now: number) {
+      ctx.fillStyle = 'rgba(251,207,232,0.85)'
+      for (const p of petals) {
+        const x = (((p.x * size + now * 0.012 * p.sp + wind * p.sp) % size) + size) % size
+        const y = (p.y * floorY + now * 0.025 * p.sp) % floorY
+        ctx.save()
+        ctx.translate(x + Math.sin(now / 600 + p.ph) * 6, y)
+        ctx.rotate(now / 700 + p.ph)
+        ctx.beginPath()
+        ctx.ellipse(0, 0, p.s, p.s * 0.55, 0, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.restore()
+      }
+    }
+
+    function drawFloor() {
+      const g = ctx.createLinearGradient(0, floorY, 0, size)
+      g.addColorStop(0, '#92400e')
+      g.addColorStop(1, '#451a03')
+      ctx.fillStyle = g
+      ctx.fillRect(0, floorY, size, size - floorY)
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)'
+      ctx.lineWidth = 1
+      for (let k = 1; k < 4; k++) {
+        const y = floorY + ((size - floorY) * k) / 4
+        ctx.beginPath()
+        ctx.moveTo(0, y)
+        ctx.lineTo(size, y)
+        ctx.stroke()
+      }
+      ctx.fillStyle = 'rgba(254,215,170,0.25)' // edge highlight
+      ctx.fillRect(0, floorY, size, 2)
+    }
+
+    /** Katana, tip at (px, py) pointing down. */
+    function katana(px: number, py: number, alpha = 1, tilt = 0) {
+      const blade = size * 0.21
+      ctx.save()
+      ctx.globalAlpha = alpha
+      ctx.translate(px, py)
+      ctx.rotate(tilt)
+      const g = ctx.createLinearGradient(-5, 0, 5, 0)
+      g.addColorStop(0, '#9ca3af')
+      g.addColorStop(0.5, '#f9fafb')
+      g.addColorStop(1, '#6b7280')
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      ctx.quadraticCurveTo(-6, -10, -5, -blade)
+      ctx.lineTo(5, -blade)
+      ctx.quadraticCurveTo(5, -12, 0, 0)
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)' // hamon / edge
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(-1, -6)
+      ctx.lineTo(-2, -blade + 4)
+      ctx.stroke()
+      ctx.fillStyle = '#d97706' // tsuba
+      ctx.beginPath()
+      ctx.ellipse(0, -blade - 3, 13, 4.5, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#111827' // grip
+      ctx.fillRect(-4, -blade - 30, 8, 26)
+      ctx.strokeStyle = '#b45309'
+      ctx.lineWidth = 1
+      for (let k = 0; k < 4; k++) {
+        const y = -blade - 8 - k * 6
+        ctx.beginPath()
+        ctx.moveTo(-4, y)
+        ctx.lineTo(4, y - 5)
+        ctx.moveTo(4, y)
+        ctx.lineTo(-4, y - 5)
+        ctx.stroke()
+      }
+      ctx.fillStyle = '#d97706'
+      ctx.fillRect(-4.5, -blade - 33, 9, 3)
       ctx.restore()
     }
 
-    function drawSheath() {
+    function drawSheath(glow: boolean) {
       const w = CATCH_W * (size / 2 - 24) * 2
       const px = X(ux)
       const py = Y(CATCH_Y)
-      ctx.fillStyle = dark ? '#7c2d12' : '#92400e'
+      ctx.save()
+      if (glow) {
+        ctx.shadowColor = 'rgba(253,224,71,0.9)'
+        ctx.shadowBlur = 18
+      }
+      const g = ctx.createLinearGradient(0, py, 0, py + 20)
+      g.addColorStop(0, '#7f1d1d')
+      g.addColorStop(1, '#1c1917')
+      ctx.fillStyle = g
       ctx.beginPath()
-      ctx.roundRect(px - w / 2, py, w, 22, 6)
+      ctx.roundRect(px - w / 2, py, w, 20, 8)
       ctx.fill()
-      ctx.fillStyle = dark ? '#1c1c1e' : '#f2f2f7'
-      ctx.fillRect(px - 7, py, 14, 10) // the slot
+      ctx.restore()
+      ctx.fillStyle = '#d97706' // gold bands
+      ctx.fillRect(px - w / 2 + w * 0.18, py, 3, 20)
+      ctx.fillRect(px + w / 2 - w * 0.18 - 3, py, 3, 20)
+      ctx.fillStyle = '#0c0a09' // the mouth
+      ctx.beginPath()
+      ctx.ellipse(px, py + 2, 7, 3.5, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+
+    function drawEffects(t: number) {
+      sparks = sparks.filter((p) => t - p.t0 < 700)
+      for (const p of sparks) {
+        const k = (t - p.t0) / 1000
+        const x = p.x + p.vx * k
+        const y = p.y + p.vy * k + 260 * k * k
+        ctx.globalAlpha = Math.max(0, 1 - (t - p.t0) / 700)
+        ctx.fillStyle = p.c
+        ctx.fillRect(x - 1.5, y - 1.5, 3, 3)
+      }
+      ctx.globalAlpha = 1
+      popups = popups.filter((p) => t - p.t0 < 900)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = '700 20px -apple-system, system-ui, sans-serif'
+      for (const p of popups) {
+        const k = (t - p.t0) / 900
+        ctx.globalAlpha = 1 - k
+        ctx.fillStyle = p.ok ? '#fde68a' : '#fca5a5'
+        ctx.fillText(p.ok ? 'Caught!' : 'Missed', p.x, Y(CATCH_Y) - 36 - k * 30)
+      }
+      ctx.globalAlpha = 1
     }
 
     function draw(t: number, drops: Drop[], progress: number, overlay?: string, goal?: number) {
+      const now = performance.now()
       ctx.clearRect(0, 0, size, size)
-      ctx.fillStyle = dark ? '#1c1c1e' : '#f2f2f7'
+      ctx.save()
       ctx.beginPath()
       ctx.roundRect(0, 0, size, size, 24)
-      ctx.fill()
-
-      // catch line
-      ctx.strokeStyle = dark ? '#3a3a3c' : '#d1d1d6'
-      ctx.setLineDash([6, 6])
-      ctx.beginPath()
-      ctx.moveTo(12, Y(CATCH_Y))
-      ctx.lineTo(size - 12, Y(CATCH_Y))
-      ctx.stroke()
-      ctx.setLineDash([])
+      ctx.clip()
+      const shake = t - shakeAt < 250 ? (1 - (t - shakeAt) / 250) * 5 : 0
+      if (shake) ctx.translate(Math.sin(t * 0.9) * shake, Math.cos(t * 1.3) * shake)
 
       const d = playing ? activeDrop(drops, t) : null
+      const ms = d ? t - d.t : 0
+      const feint =
+        d && d.switchAt !== null && ms > d.switchAt - 60 && ms < d.switchAt + SWITCH_SLIDE_MS + 300
+      if (feint && d) wind += Math.sign(d.x2 - d.x) * 6
+      drawSky(now)
+      drawPetals(now)
+      for (const s of stuck) katana(X(s.x), floorY + 16, 0.95, s.tilt)
+      drawFloor()
+
       if (d) {
-        const ms = t - d.t
         // wind streaks while the feint throws the sword
-        if (
-          d.switchAt !== null &&
-          ms > d.switchAt - 60 &&
-          ms < d.switchAt + SWITCH_SLIDE_MS + 200
-        ) {
+        if (feint) {
           const dir = Math.sign(d.x2 - d.x)
-          ctx.strokeStyle = 'rgba(10,132,255,0.5)'
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)'
           ctx.lineWidth = 2
-          for (let k = 0; k < 6; k++) {
-            const y = Y(swordY(ms)) - 60 + k * 18
-            const x0 = X(d.x) - dir * 40 + ((ms * 0.8 + k * 23) % 60) * dir
+          for (let k = 0; k < 7; k++) {
+            const y = Y(swordY(ms)) - 70 + k * 16
+            const x0 = X(d.x) - dir * 50 + ((ms * 0.9 + k * 23) % 70) * dir
             ctx.beginPath()
             ctx.moveTo(x0, y)
-            ctx.lineTo(x0 + dir * 30, y)
+            ctx.quadraticCurveTo(x0 + dir * 18, y - 4, x0 + dir * 36, y)
             ctx.stroke()
           }
         }
-        drawSword(swordX(d, ms), swordY(ms))
+        // motion trail, then the sword
+        for (let k = 3; k >= 1; k--) {
+          const m = Math.max(0, ms - k * 35)
+          katana(X(swordX(d, m)), Y(swordY(m)), 0.12 * (4 - k))
+        }
+        katana(X(swordX(d, ms)), Y(swordY(ms)))
       }
-      if (goal !== undefined) {
-        // practice: a still, faded sword showing where to put the sheath
-        ctx.save()
-        ctx.globalAlpha = 0.35
-        drawSword(goal, CATCH_Y - 0.12)
-        ctx.restore()
-      }
-      drawSheath()
+      if (goal !== undefined) katana(X(goal), Y(CATCH_Y - 0.12), 0.35) // practice: where to go
+      const target = d ? swordX(d, ms) : goal
+      drawSheath(target !== undefined && Math.abs(ux - target) < CATCH_W)
+      drawEffects(t)
 
-      // result of the last sword
-      if (flash && t - flash.t < 500) {
-        ctx.fillStyle = flash.ok ? 'rgba(52,199,89,0.18)' : 'rgba(255,59,48,0.15)'
-        ctx.fillRect(0, 0, size, size)
-      }
-      // progress dots
-      results.forEach((ok, i) => {
-        ctx.fillStyle = ok ? '#34c759' : '#ff3b30'
+      // swords so far: gold = caught, red = missed, faint = still to come
+      for (let i = 0; i < drops.length; i++) {
+        const ok = results[i]
+        ctx.fillStyle = ok === undefined ? 'rgba(255,255,255,0.25)' : ok ? '#fbbf24' : '#ef4444'
         ctx.beginPath()
-        ctx.arc(20 + i * 16, 20, 5, 0, Math.PI * 2)
+        ctx.roundRect(size / 2 - ((drops.length - 1) * 12) / 2 + i * 12 - 2.5, 14, 5, 20, 2)
         ctx.fill()
-      })
+      }
       if (progress > 0) {
-        ctx.fillStyle = '#0a84ff'
+        ctx.fillStyle = '#fbbf24'
         ctx.fillRect(0, size - 3, size * progress, 3)
       }
       if (overlay) {
-        ctx.fillStyle = fg
-        ctx.font = '600 56px -apple-system, system-ui, sans-serif'
+        ctx.save()
+        ctx.shadowColor = 'rgba(0,0,0,0.6)'
+        ctx.shadowBlur = 12
+        ctx.fillStyle = '#fff7ed'
+        ctx.font = '700 56px -apple-system, system-ui, sans-serif'
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         ctx.fillText(overlay, size / 2, size / 2 - 40)
+        ctx.restore()
       }
+      ctx.restore()
     }
 
     // ---- hand tracking -----------------------------------------------------
@@ -261,6 +466,7 @@ export default function Sword({ player, onExit, session, quiet, onFinished, onEr
       .then((challenge) => {
         if (cancelled || !challenge) return
         const { drops, durationMs } = dropSchedule(challenge.seed)
+        initScene(challenge.seed)
         let start = performance.now()
         let last = start
         let judged = 0 // how many swords have reached the catch line
@@ -312,7 +518,7 @@ export default function Sword({ player, onExit, session, quiet, onFinished, onEr
           while (judged < drops.length && t >= drops[judged].t + FALL_MS) {
             const ok = Math.abs(ux - drops[judged].x2) < CATCH_W
             results.push(ok)
-            flash = { t, ok }
+            onJudged(drops[judged].x2, ok, t)
             judged++
           }
 
