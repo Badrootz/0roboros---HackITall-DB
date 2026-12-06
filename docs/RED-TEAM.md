@@ -109,3 +109,99 @@ person (attack 7).
 - **The tarpit buys time, it doesn't hide forever:** the account owner eventually sees the money didn't move
   (real banks call it "pending review").
 - **Thresholds come from few people** (4 jury members + us; rune: one person) — Q23.
+
+---
+
+# Red team — part 2: the new games + a bot with no camera
+
+2026-12-06, P2. Same setup (local backend, throwaway `OROBOROS_DB`). Script: `bots/rt10_new_games.py`.
+
+**In one line:** the dumb bots are caught everywhere, but **a script with no phone, no camera and no hand
+approved 21 of 24 €500 transfers** — it talks to the API directly and "plays" with the human models from our own
+`backend/tests/` (public on GitHub). Root cause: every scorer trusts the telemetry the page sends; none of them
+checks that it came from a camera (the raw hand landmarks the games already record are never read).
+
+| # | attack | result | cheapest fix | fixed? |
+|---|---|---|---|---|
+| 10a | rune: constant speed / knows the 2/3 law + random shake | ✅ bot 10/10 · bot 10/10 | — | — |
+| 10a | rune: knows the law **and** drifts smoothly (= `tests/test_rune.py` "human", ~30 lines) | ❌ human 10/10 | camera evidence (below) | no |
+| 10a | rune: a drawing made for another seed (replayed rune) | ❌ human 1/10, unsure 9 | `human` only if ≥ 90 % of the rune was traced (real games: 99–100 %) | no |
+| 10b | light: photo · replay of another session · right signs, face doesn't reflect | ✅ bot 10/10 · 10/10 · 8/10 (+2 unsure) | — | — |
+| 10b | **light, forged**: reads the seed, re-creates colours + signs from the public game code, *sends* skin colours that follow them | ❌ human 10/10 | none in software: the reflection is measured on the client. It stops photos, replays and virtual-camera deepfakes **on an honest client**; a modified client needs attestation | — (limit) |
+| 10c | session asks game X, bot fetches game Y (rune / light too) | ✅ `400` | — | — |
+| **10d** | **API-only script, no camera, model players, fresh devices, €500** | ❌ **21/24 allowed** (tilt-ball 6/6, rune 6/6, light 6/6, sword 3/6) | 1) camera evidence: frames must come with the hand landmarks of the same camera frame, the cursor is recomputed from them on the server, the skeleton must be plausible — no landmarks → bot · 2) a device registered minutes ago never gets `allowed` for money (history first) | no |
+| 10e | free scoring oracle (part 1) · `/api/judge/devices` without a key (part 1) | ❌ still open | see part 1, fixes 2 + 4 | no |
+
+**What each fix buys:** camera evidence turns "copy our simulator" into "synthesize a believable 21-point hand for
+every frame" — still possible, much more work. "No money on day 0" turns the farm into a farm that has to wait.
+Neither replaces hardware attestation (Play Integrity / key attestation), which is what proves the telemetry comes
+from our unmodified app on a real phone.
+
+**Honest limits added for the pitch:**
+- **Everything the phone measures, a modified client can invent.** Our games make a *naive* bot obvious and a
+  *careful* one expensive; proof that the numbers come from a real camera on a real phone is attestation (roadmap).
+- **The light check proves a real face in front of the screen — to an honest app.** It defeats photos, replays and
+  deepfakes fed through a camera; it can't stop someone who rewrites the app and sends made-up colours.
+- **Our human models are public** (`backend/tests/`): good for transparency, and a head start for an attacker —
+  one more reason the server must check the raw camera data, not just the cursor.
+
+## If we had attestation: what's left (thought experiment, not run)
+
+Assume the roadmap item is done: Play Integrity + a hardware key signs every game, so only **our unmodified app on
+a real phone with its real camera** can talk to the server — no API scripts, no modified clients. What can an AI
+still do?
+
+### The physical rig — possible on paper, extremely hard in practice
+
+The AI can't touch the app, so it has to fool the **camera** from the outside:
+
+```
+ monitor showing a 3D hand  ──▶  📱 real phone on a stand (front camera sees the "hand")
+                                    │ its screen
+                                    ▼
+                          🎥 a second camera films the phone's screen
+                                    ▼
+                          💻 computer: finds the sword / the gust → moves the rendered hand
+```
+
+Latency, step by step (estimates, **not measured**):
+
+| step | realistic time |
+|---|---|
+| phone screen shows the new frame | 0–16 ms |
+| webcam filming the phone gets it to the computer (webcams are slow) | 80–150 ms |
+| find the sword / gust in the image | 5–20 ms |
+| draw the hand — a simple 3D model (game engine) / a photoreal AI-generated hand | 5–10 ms / **hundreds of ms to seconds** |
+| monitor shows it | 15–30 ms |
+| **rig total before the phone's camera** | **~150–250 ms** (simple 3D hand) |
+
+A human reacts in ~200–300 ms, so a rig with a simple 3D hand lands **right at human speed — no room to spare**;
+a photoreal generated hand is far too slow for the closed-loop games. Unknowns that make it harder: whether
+MediaPipe tracks a hand on a monitor (glare, moiré, flat image) — untested; the rig's delay is nearly constant while a
+human's varies (the sword scorer checks that), and adding random delay eats the little time it has; every feint
+needs the whole loop again.
+
+**Why it doesn't scale:**
+- **One rig per phone** — stand, second camera, monitor, computer, tuning. Nothing to copy-paste like a script.
+- **Getting it to work even once is hard**: latency right at the human limit, the camera has to accept a hand on a
+  screen, reactions have to vary like a person's.
+- **Money needs history**: a phone clamped on a stand has no daily routine (GPS; with attestation, mocked GPS is
+  caught), only meets its farm siblings over Bluetooth (farm rule), and a new device starts with low trust. A rig
+  that passes one game still has to "live like a human" for days before it can approve a transfer.
+- Exceptions: **the rune** has no real-time reaction (the AI sees it once and draws it with the 2/3 law), so it should
+  build trust (tutorial, daily play) rather than be the only gate for a big amount. **The light check** would need the
+  rendered face re-tinted with the phone's colours in real time (the rig sees them) — another layer of work; checking
+  *where* the light falls on the face (forehead/nose vs cheeks), not just the average colour, would make it harder still.
+
+**In one line for the pitch:** to beat us, an AI has to physically build a rig that draws a hand in real time,
+faster than a person reacts, for every single phone — and then that phone has to live like a person for days.
+We don't claim it's impossible; we make it not worth it.
+
+### What's easier than a rig (and doesn't need an AI to play at all)
+
+| attack | passes? | cost | fix |
+|---|---|---|---|
+| **relay**: the bot puts the bank's QR on a fake page ("scan for a free voucher"); a real person scans, plays, approves the bot's €4000 transfer | ✅ today | a phishing page | the phone shows **site + action + amount** before the fingerprint ("Lumen Bank — transfer €4000 · [I didn't ask for this]") — P1 (claim returns them) + P3 (screen) |
+| **paid humans** (click farm) | ✅ | one person per verification | none — we raise the cost, we don't claim to stop people |
+| **record a real person, play it back to the camera** | ❌ every game's seed differs (gusts, swords, rune, colours, signs) | — | — |
+| **a screenshot → LLM → click agent** | ❌ 1–3 s per step is too slow for ring/sword, and it has no hand in front of a camera | — | — |
