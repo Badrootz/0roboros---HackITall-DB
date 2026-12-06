@@ -54,7 +54,7 @@ true;`,
     <Screen style={{ padding: 0, paddingTop: 36, gap: 0 }}>
       <WebView
         source={{ uri }}
-        style={{ flex: 1 }}
+        style={{ flex: 1, backgroundColor: '#000' }} // no white flash while the page loads
         injectedJavaScriptBeforeContentLoaded={inject}
         onMessage={onMessage}
         javaScriptEnabled
@@ -77,12 +77,46 @@ true;`,
 
 const styles = StyleSheet.create({ bar: { padding: 16, gap: 8 } })
 
-// The page uses color-scheme: light dark — in dark mode its text is white, but the WebView
-// background stays white. Give it a dark background so the text is readable.
+// The app is dark, but app.json says userInterfaceStyle "light", so the WebView tells the page "light"
+// and the page (Tailwind dark: = @media prefers-color-scheme) shows white. Make the page see dark mode:
+// matchMedia answers dark, and the stylesheets' dark-mode rules are switched on (light-only ones off).
 const DARK_BACKGROUND = `(function () {
   var style = document.createElement('style');
-  style.textContent = '@media (prefers-color-scheme: dark){html,body{background:#000}}';
+  style.textContent = ':root{color-scheme:dark}html,body{background:#000;color:#fff}';
   (document.head || document.documentElement).appendChild(style);
+  var mm = window.matchMedia.bind(window);
+  window.matchMedia = function (q) {
+    var r = mm(q);
+    if (/prefers-color-scheme/.test(q)) {
+      var dark = /dark/.test(q);
+      return { matches: dark, media: q, onchange: null,
+        addListener: function () {}, removeListener: function () {},
+        addEventListener: function () {}, removeEventListener: function () {}, dispatchEvent: function () { return false; } };
+    }
+    return r;
+  };
+  var fix = function (rules) {
+    for (var i = 0; rules && i < rules.length; i++) {
+      var r = rules[i];
+      if (r.media && /prefers-color-scheme/.test(r.media.mediaText)) {
+        r.media.mediaText = /dark/.test(r.media.mediaText) ? 'all' : 'not all';
+      }
+      if (r.cssRules) fix(r.cssRules);
+    }
+  };
+  var fixAll = function () {
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      try { fix(document.styleSheets[i].cssRules); } catch (e) {}
+    }
+  };
+  document.addEventListener('DOMContentLoaded', fixAll);
+  window.addEventListener('load', fixAll);
+  var pending = false; // new stylesheets can arrive later (lazy chunks); re-check at most every 200 ms
+  new MutationObserver(function () {
+    if (pending) return;
+    pending = true;
+    setTimeout(function () { pending = false; fixAll(); }, 200);
+  }).observe(document.documentElement, { childList: true, subtree: true });
 })();`
 
 // Dev only: forward the page's console + uncaught errors to Metro's log (WebView has no visible console).

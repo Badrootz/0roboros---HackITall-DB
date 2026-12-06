@@ -46,7 +46,8 @@ export default function App() {
   }, [])
 
   const home = () => setView({ name: 'home' })
-  const done = { name: 'result', ok: true, text: 'Verified. You can go back to the site.' } as const
+  // Never a verdict (human / bot / unsure) — the same neutral text for everyone, tarpitted bots included.
+  const done = { name: 'result', ok: true, text: 'You can go back to the site.' } as const
 
   function onClaimed(sessionId: string, claim: ClaimResponse) {
     // The backend never says "tarpit" to the phone (a sure bot gets a normal-looking game instead).
@@ -148,7 +149,7 @@ export default function App() {
           <Text style={{ fontSize: 64, textAlign: 'center', color: view.ok ? colors.ok : colors.bad }}>
             {view.ok ? '✓' : '✗'}
           </Text>
-          <Title sub={view.text}>{view.ok ? 'Done' : 'Something went wrong'}</Title>
+          <Title sub={view.text}>{view.ok ? 'Task completed' : 'Something went wrong'}</Title>
           <Button title="Back" onPress={home} />
         </Screen>
       )
