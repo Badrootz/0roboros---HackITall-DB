@@ -19,7 +19,9 @@ const PASS_RATIO = 0.6
 const ZONE_F = 0.28 // zone radius / arena radius
 const BALL_F = 0.055
 const PATH_SPEED = 1 // zone wander speed (tuned up from 0.45 / 0.6 / 0.85 by playing with the hand; mouse prototype: 0.7)
-const SPEED = 50 // px/s, noise inside the zone (and the background, the opposite way)
+// Noise speed: at least one whole dot per frame along the main axis (= 60-85 dots/s, depending on the
+// direction). Slower, some frames would shift nothing and subtracting two of them would show a faint ring
+// at the zone's edge (measured: 9.8% vs 6.4% changed); this way every frame changes ~50% everywhere.
 const LIFETIME_FLIP = 0.06 // share of dots redrawn per tick (~0.3 s average life)
 const SPRING = 60 // a little inertia: critically damped, ~0.1 s lag, no overshoot
 const DAMP = 15.5
@@ -131,7 +133,7 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
     function step() {
       tick++
       phaseTick++
-      const v = SPEED / 60 / GRAIN
+      const v = 1 / Math.max(Math.abs(dir[0]), Math.abs(dir[1])) // dots per tick (see above)
       zoff[0] += dir[0] * v
       zoff[1] += dir[1] * v
       boff[0] -= dir[0] * v
