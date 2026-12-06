@@ -56,7 +56,7 @@ export type Onboarding = {
   games_done: number
   games_needed: number
   done: boolean
-  next_kind: 'tilt-ball' | 'sword' | 'rune' | null
+  next_kind: 'tilt-ball' | 'sword' | 'rune' | 'light' | 'zone' | null
 }
 
 /** GET /api/devices/me/people (app only): different people met in person, reciprocal. Never the score. */

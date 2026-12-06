@@ -14,7 +14,7 @@ from ..auth import current_device
 from ..db import Device, VerifySession, get_db, now, utc
 from ..models import ClaimResult, SessionCreate, SessionCreated, SessionStatus
 from ..timing import even_timing
-from ..trust.decide import decide, next_kind
+from ..trust.decide import decide, session_kind
 
 router = APIRouter(prefix="/api", tags=["sessions"])
 
@@ -82,7 +82,7 @@ def claim_session(
         decision, kind = decide(db, device, s)
         if decision == "tarpit":
             # never say "tarpit": a sure bot plays a decoy game; the session ends as tarpit anyway
-            decision, kind = "challenge", next_kind(db, device)
+            decision, kind = "challenge", session_kind(db, device)
             s.decision = "tarpit"
         else:
             s.decision = decision

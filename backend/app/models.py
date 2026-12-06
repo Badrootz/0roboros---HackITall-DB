@@ -108,7 +108,7 @@ class Onboarding(BaseModel):
     games_done: int  # capped at games_needed
     games_needed: int
     done: bool
-    next_kind: Literal["tilt-ball", "sword", "rune"] | None = None  # null once done (tutorial: never light)
+    next_kind: Literal["tilt-ball", "sword", "rune", "light", "zone"] | None = None  # null once done; tutorial: rune, zone, light
 
 
 class PeopleMet(BaseModel):

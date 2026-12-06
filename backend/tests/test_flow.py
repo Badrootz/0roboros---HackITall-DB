@@ -230,8 +230,9 @@ def test_unsure_last_verdict_means_play_again():
     assert status(sid) == {"shown_as": "pending"} and real_status(sid) == "claimed"
 
 
-def test_third_game_is_rune_in_a_session():
-    """Q20: rotation tilt-ball -> sword -> rune; a claimed session hands out rune and serves it."""
+def test_rune_in_a_session_when_oroboros_kinds_includes_it(monkeypatch):
+    """Sessions default to tilt-ball/sword; with OROBOROS_KINDS widened a session hands out rune and serves it."""
+    monkeypatch.setenv("OROBOROS_KINDS", "tilt-ball,sword,rune")
     device_id, auth = register("rune phone")
     with Session(engine) as db:
         for kind in ("tilt-ball", "sword"):

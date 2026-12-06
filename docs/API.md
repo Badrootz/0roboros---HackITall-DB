@@ -29,16 +29,17 @@ sha256(ANDROID_ID + app salt), 16–128 chars. The backend keeps only a keyed ha
 Known `hardware_id` → **same `device_id`** (history kept), new token, the old token answers `401`, `"relinked": true`.
 One `hardware_id` = one device (anti-farm: reinstalling can't mint fresh devices). Without `hardware_id` → a new device
 each time, as before. Honest limit: a script can invent hardware_ids — real proof of a phone is Play Integrity (parked).
-| ✅ `GET /api/devices/me/onboarding` (device) | → `{"games_done": 1, "games_needed": 3, "done": false, "next_kind": "sword"}` (`next_kind` null once done). Tutorial progress only — never the trust score |
+| ✅ `GET /api/devices/me/onboarding` (device) | → `{"games_done": 1, "games_needed": 3, "done": false, "next_kind": "zone"}` (`next_kind`: `rune` → `zone` → `light`, null once done). Tutorial progress only — never the trust score |
 | ✅ `GET /api/devices/me/people` (device) | → `{"met_24h": 2, "met_7d": 5}` — how many **different people (devices)** this phone met in person in the last 24 h / 7 days, counted the way the trust engine counts them: rotating ids resolved to devices, **both phones saw each other** (±30 min), each device once however often you met. Counts only — never the trust score or who they are. The app shows these as "People met" (its own BLE count is per rotating id, so the same person counts again every 15 min) |
 
 ### Onboarding (tutorial) — backend ✅ · web 🟡 · app ✅
-A new device plays **3 short games** (tilt-ball, sword, rune) right after registering, presented as
+A new device plays **3 short games**, always in this order: **rune → zone → light** (game 1, 2, 3), right after registering, presented as
 "learn how 0roboros works", not as a test. They are normal games **without a session**: `GET /api/challenge?kind={next_kind}`
 then `POST /api/verify` with the device Bearer and no `session_id` → stored for the device.
 - app (P3): after register, loop `GET /api/devices/me/onboarding` → open WebView `/play?onboarding=1&kind={next_kind}` until `done`.
 - ✅ web (P2): `/play?onboarding=1` = same game, no `?session=` required, verify without `session_id`, then `postMessage({"type": "done"})`.
-- an `unsure` in the tutorial doesn't count against the device; claims before the tutorial is done get `challenge`.
+- "done" = 3 games played, whatever their kind; an `unsure` in the tutorial doesn't count against the device; claims
+  before the tutorial is done get `challenge` with a **session** game (tilt-ball / sword), not the tutorial's.
 
 ## Verification sessions (QR flow)
 ```
@@ -59,7 +60,7 @@ never answers `tarpit` (a sure bot gets a normal-looking decoy game), verify in 
 |---|---|
 | ✅ `POST /api/sessions` | `{"site": "lumen-bank", "action": "transfer", "amount": 500}` → `{"session_id": "s_…", "qr_url": "oroboros://verify/s_…", "expires_at": "…"}` |
 | ✅ `GET /api/sessions/{id}` (public) | → `{"shown_as": "pending" \| "success" \| "denied"}` — **no `status`** (a tarpit is `"success"` here) |
-| ✅ `POST /api/sessions/{id}/claim` (device) | → `{"decision": "allow" \| "challenge" \| "step_up", "challenge_kind": "tilt-ball" \| "sword" \| "rune" \| "light" \| "zone" \| null}` — **never `"tarpit"`** |
+| ✅ `POST /api/sessions/{id}/claim` (device) | → `{"decision": "allow" \| "challenge" \| "step_up", "challenge_kind": "tilt-ball" \| "sword" \| "rune" \| "light" \| "zone" \| null}` — **never `"tarpit"`**; by default only `tilt-ball` / `sword` (the type keeps every kind: `OROBOROS_KINDS` can widen it) |
 | ✅ `POST /api/siteverify` (site server) | header `Authorization: Bearer <site_secret>`, body `{"session_id"}` → `{"status": "allowed" \| "denied" \| "tarpit" \| "pending", "decided_at": "…" \| null, "action", "amount"}`. No/unknown key → `401`; key of another site → `403`. Never the trust score |
 
 - **Web side is ready** and calls exactly these shapes: `/bank` (create + poll every 1.5 s), `/play` (challenge
@@ -144,10 +145,10 @@ session `denied`, next claim `step_up`.
 
 So **only a sure bot is ever tarpitted** — low trust alone (new or clumsy human) means "play again".
 The `games` part is halved when the last game is older than 7 days (trust fades if you stop showing up).
-`challenge_kind` rotates by number of games played through **`OROBOROS_KINDS`** (server env, comma list; default
-`tilt-ball,sword,rune,light,zone`; only kinds with a scorer, unknown names ignored, empty → `tilt-ball,sword`).
-✅ rune since Q20, ✅ light + zone ("Find the zone") since Q24. The tutorial (first 3 games, `next_kind` of onboarding) is always
-`tilt-ball` → `sword` → `rune`. Demo safety: `OROBOROS_KINDS=tilt-ball,sword make share` (or `…,rune,light` to leave only zone out).
+Session games (`challenge_kind` of a claim: challenge, step_up and the tarpit decoy) alternate by number of games played
+through **`OROBOROS_KINDS`** (server env, comma list; **default `tilt-ball,sword`**; only kinds with a scorer, unknown names
+ignored, empty → `tilt-ball,sword`; e.g. `OROBOROS_KINDS=tilt-ball,sword,rune,light,zone` hands out every game).
+The tutorial (first 3 games, `next_kind` of onboarding) is always `rune` → `zone` → `light`, whatever `OROBOROS_KINDS` says.
 
 ## Demo bank server (Lumen Bank, fictional) — what a real site's backend does
 | | |

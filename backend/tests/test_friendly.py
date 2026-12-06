@@ -67,10 +67,10 @@ def test_onboarding_progress_endpoint():
         "games_done": 0,
         "games_needed": 3,
         "done": False,
-        "next_kind": "tilt-ball",
+        "next_kind": "rune",
     }
 
-    expected_next = ["sword", "rune", None]
+    expected_next = ["zone", "light", None]
     for i in range(3):  # tutorial games: no session, but with the device token
         kind = client.get(url, headers=auth).json()["next_kind"]
         c = client.get(f"/api/challenge?kind={kind}").json()
@@ -88,7 +88,7 @@ def test_unsure_in_tutorial_does_not_count_but_later_it_does():
         _game(db, d, "human", 0.9, minutes_ago=20)
         value, reason = trust_for(db, d)[1]["games"]
         assert value == 0.9 and "tutorial" in reason
-        assert decide(db, d) == ("challenge", "rune")  # still in the tutorial (2 of 3) -> 3rd game
+        assert decide(db, d) == ("challenge", "tilt-ball")  # still in the tutorial (2 of 3); a session game
 
         _game(db, d, "human", 0.9, minutes_ago=10)
         _game(db, d, "unsure", 0.5, minutes_ago=5)  # 4th game: tutorial is over → counts

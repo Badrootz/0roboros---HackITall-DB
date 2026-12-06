@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 from ..auth import current_device, hash_token, new_token
 from ..db import Device, get_db, now
 from ..models import DeviceCreate, DeviceCreated, Onboarding, PeopleMet
-from ..trust.decide import next_kind
+from ..trust.decide import tutorial_kind
 from ..trust.engine import ONBOARDING_GAMES, games_played, met_in_person
 
 router = APIRouter(prefix="/api", tags=["devices"])
@@ -59,7 +59,7 @@ def onboarding(
         games_done=min(played, ONBOARDING_GAMES),
         games_needed=ONBOARDING_GAMES,
         done=done,
-        next_kind=None if done else next_kind(db, device),
+        next_kind=None if done else tutorial_kind(db, device),
     )
 
 

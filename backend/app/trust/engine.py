@@ -43,7 +43,7 @@ PENALTY = 0.3
 WINDOW = timedelta(days=7)
 RECENT_GAMES = 10
 RECENCY_DECAY = 0.8  # newest game weight 1, then 0.8, 0.64, …
-ONBOARDING_GAMES = 3  # tutorial: tilt-ball, sword, tilt-ball
+ONBOARDING_GAMES = 3  # tutorial: rune, zone, light (trust/decide.py)
 SURE_BOT_SCORE = 0.2  # simulated humans never score below ~0.66; bots 0.10–0.24
 RECIPROCAL_WINDOW = timedelta(minutes=30)
 TRUSTED_PEERS_FOR_FULL = 2  # sum of peer trust (0..1 each) that gives people = 1.0

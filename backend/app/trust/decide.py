@@ -28,28 +28,31 @@ def band(score: int) -> str:
     return "tarpit"
 
 
-TUTORIAL_KINDS = ("tilt-ball", "sword", "rune")
-DEFAULT_KINDS = "tilt-ball,sword,rune,light,zone"
+TUTORIAL_KINDS = ("rune", "zone", "light")  # game 1, 2, 3 of the onboarding tutorial
+DEFAULT_KINDS = "tilt-ball,sword"  # bank sessions (challenge, step_up, the tarpit decoy)
 SAFE_KINDS = ["tilt-ball", "sword"]
 
 
 def rotation() -> list[str]:
-    """Games handed out after the tutorial, from env OROBOROS_KINDS (comma list, read on every
-    call). Only kinds with a scorer; unknown names ignored; nothing left → the two safe games.
-    Demo safety: OROBOROS_KINDS=tilt-ball,sword make share."""
+    """Games handed out in sessions, from env OROBOROS_KINDS (comma list, read on every call).
+    Only kinds with a scorer; unknown names ignored; nothing left → the two safe games."""
     names = os.environ.get("OROBOROS_KINDS", DEFAULT_KINDS).split(",")
     kinds = list(dict.fromkeys(k.strip() for k in names if k.strip() in SCORERS))
     return kinds or SAFE_KINDS
 
 
-def next_kind(db: Session, device: Device) -> str:
-    """Rotate games so one script does not fit all. The 3-game tutorial is always tilt-ball →
-    sword → rune (the app has intro texts for those); after it, the OROBOROS_KINDS rotation."""
+def tutorial_kind(db: Session, device: Device) -> str | None:
+    """The tutorial's next game (GET /api/devices/me/onboarding): fixed order rune → zone → light;
+    None once 3 games are played (any kind, any verdict)."""
     played = games_played(db, device)
-    if played < ONBOARDING_GAMES:
-        return TUTORIAL_KINDS[played % len(TUTORIAL_KINDS)]
+    return TUTORIAL_KINDS[played] if played < ONBOARDING_GAMES else None
+
+
+def session_kind(db: Session, device: Device) -> str:
+    """The game a session asks for: alternates through rotation() (default tilt-ball, sword) by
+    games played, so one script does not fit all."""
     kinds = rotation()
-    return kinds[played % len(kinds)]
+    return kinds[games_played(db, device) % len(kinds)]
 
 
 BIG_AMOUNT = 1000
@@ -70,7 +73,7 @@ def decide(
     decision, kind = _decide_trust(db, device)
     if decision == "allow" and session is not None:
         if (session.amount or 0) >= BIG_AMOUNT or spot_check(session.id):
-            return "challenge", next_kind(db, device)
+            return "challenge", session_kind(db, device)
     return decision, kind
 
 
@@ -79,12 +82,12 @@ def _decide_trust(db: Session, device: Device) -> tuple[str, str | None]:
         return "tarpit", None  # sticky for 7 days, even if the decoy game went well
     last = last_game(db, device)
     if last is not None and last.verdict == "bot":
-        return "step_up", next_kind(db, device)  # one shaky game: play again + biometric
+        return "step_up", session_kind(db, device)  # one shaky game: play again + biometric
     if last is None or games_played(db, device) < ONBOARDING_GAMES:
-        return "challenge", next_kind(db, device)  # tutorial
+        return "challenge", session_kind(db, device)  # tutorial
     decision = band(trust_for(db, device)[0])
     if decision == "tarpit":
         decision = "step_up"  # low trust without bot evidence: make them work, don't fake success
     if decision in ("challenge", "step_up"):
-        return decision, next_kind(db, device)
+        return decision, session_kind(db, device)
     return decision, None
