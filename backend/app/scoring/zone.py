@@ -4,8 +4,8 @@ spring) inside a patch of noise that wanders along a path made from the seed.
 The zone centre is never sent: the server rebuilds it from the seed (same PRNG + formulas as
 games/noise/world.ts) and re-simulates the ball from the cursor (the client's `bx, by` are only
 compared — like tilt-ball, fix 5). What we score is how the hand follows, not whether it stays inside:
-- lag: how far the cursor trails the zone (cross-correlation of velocities). A person, camera
-  pipeline included, trails by ~150-400 ms; a bot that reads the path trails by ~0.
+- lag: how far the cursor trails the zone (cross-correlation of velocities). A bot that reads the
+  path trails by 0; real phone players 50-667 ms (noisy — this only catches the zero-lag bot).
 - lag variability: per 3 s window. People speed up, fall behind, catch up; a scripted delay is constant.
 - smoothness: hand-like (each step continues the last) vs white-noise jitter (tilt_ball helper).
 - env flags (env.py).
@@ -28,7 +28,9 @@ PATH_SPEED = 1
 TICK_MS = 1000 / 60
 SPRING, DAMP = 60, 15.5
 MAX_LAG_MS = 750
-FOLLOW_MIN = 0.7  # match on 250 ms velocities: sim humans >= 0.82, a human game on another seed <= 0.74
+# match on 250 ms velocities. Real phone rounds 0.59-0.81 (sims were 0.82+), real rounds replayed on
+# another seed <= 0.63 (99 % <= 0.60): 1 replay in 380 passes. Tuned on data/splits.json (was 0.7).
+FOLLOW_MIN = 0.57
 WINDOW_MS, WINDOW_STEP_MS = 3000, 1500
 
 
@@ -145,10 +147,9 @@ def score_zone(challenge: Challenge, telemetry: list[TelemetryEvent]) -> dict[st
     smoothness = motion_smoothness(t, ux, uy)
 
     parts = {  # each 0..1, 1 = human-like
-        "speed": (
-            0.3,
-            ramp(lag, 60, 130),
-        ),  # trailing by less than ~100 ms is not a person + camera
+        # 0 = reads the path. Real phone rounds trail by 50-667 ms (was 60-130 from sims: 4 real
+        # rounds at 50-67 ms were called bots); 20-45 still gives the zero-lag bot 0
+        "speed": (0.3, ramp(lag, 20, 45)),
         # a scripted delay is ~0; sim humans 0.03-0.55 (camera latency jitter adds more)
         "variability": (0.25, 0.5 if lag_cv is None else ramp(lag_cv, 0.01, 0.04)),
         "smoothness": (0.3, 0.5 if smoothness is None else ramp(smoothness, 0.25, 0.55)),

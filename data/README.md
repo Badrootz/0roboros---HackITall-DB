@@ -40,6 +40,8 @@ Prints the verdict then vs now per round + a summary.
 
 - 40 human / 7 unsure / 3 bot — all bot + 6 unsure are **Find the zone** (thresholds were set from
   simulations): `lag_ms` 50–67 ms on real hands hits the "reacts too fast" veto; `follow` 0.60–0.69 → unsure.
+  **Tuned since** on the phone rounds (`data/splits.json`, guard: `backend/tests/test_real_recordings.py`):
+  zone `follow` ≥ 0.57 (was 0.7), speed ramp 20–45 ms (was 60–130) → all 14 phone zone rounds `human`.
 - `motion` is empty in the first round after a game is opened from the app's list (Android sends
   motion to a page only after a tap on it; the list starts the game without one). "Play again" rounds have it.
 - The rounds were played **without** the device token, so they never counted for the phone's trust.
