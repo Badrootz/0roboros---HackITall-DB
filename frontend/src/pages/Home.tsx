@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Noise from '../games/noise/Noise'
 import RuneGame from '../games/rune/Rune'
 import Sword from '../games/sword/Sword'
 import TiltBall, { type Player } from '../games/tilt-ball/TiltBall'
@@ -10,11 +11,12 @@ import { hasTouch, isSecure, requestMotionPermission } from '../lib/telemetry'
 // `?dev` in the URL shows the old mouse / phone-tilt modes for testing.
 const DEV = new URLSearchParams(location.search).has('dev')
 
-type Game = 'tilt-ball' | 'sword' | 'rune'
+type Game = 'tilt-ball' | 'sword' | 'rune' | 'noise'
 const GAMES: [Game, string][] = [
   ['tilt-ball', 'Ring in the wind'],
   ['sword', 'Catch the sword'],
   ['rune', 'Draw the rune'],
+  ['noise', 'Find the zone'], // prototype: local result only, not in the challenge rotation
 ]
 
 export default function Home() {
@@ -40,7 +42,13 @@ export default function Home() {
   return (
     <main className="flex min-h-full flex-col items-center justify-center gap-8 p-6">
       {player ? (
-        game === 'rune' ? (
+        game === 'noise' ? (
+          <Noise
+            key={player}
+            player={player === 'hand' ? 'hand' : 'pointer'}
+            onExit={() => setPlayer(null)}
+          />
+        ) : game === 'rune' ? (
           <RuneGame
             key={player}
             player={player === 'tilt' ? 'pointer' : player}
@@ -83,12 +91,16 @@ export default function Home() {
             >
               Prove you're human ✋
             </button>
-            <button onClick={() => setPlayer('bot')} className={secondary}>
-              Watch a bot try
-            </button>
-            <button onClick={() => setPlayer('sneaky')} className={secondary}>
-              Watch a sneaky bot try
-            </button>
+            {game !== 'noise' && (
+              <>
+                <button onClick={() => setPlayer('bot')} className={secondary}>
+                  Watch a bot try
+                </button>
+                <button onClick={() => setPlayer('sneaky')} className={secondary}>
+                  Watch a sneaky bot try
+                </button>
+              </>
+            )}
             {DEV && (
               <div className="mt-2 flex gap-2 text-sm">
                 <button onClick={() => setPlayer('pointer')} className={`${secondary} flex-1`}>
