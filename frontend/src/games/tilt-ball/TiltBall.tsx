@@ -497,6 +497,10 @@ const LABELS: Record<string, [string, (v: number) => string]> = {
   law_fit: ['Fits the curve law', (v) => v.toFixed(2)],
   speed_cv: ['Speed variation', (v) => `${Math.round(v * 100)}%`],
   traced: ['Rune traced', (v) => `${Math.round(v * 100)}%`],
+  reflection_z: ['Screen light on the face', (v) => `z ${v.toFixed(1)} (real ≥ 4.5)`],
+  reflection_corr: ['Follows the screen colour', (v) => v.toFixed(2)],
+  signs_done: ['Hand signs made', (v) => `${v} / 3`],
+  sign_reaction_ms: ['Time to make a sign', (v) => `${Math.round(v)} ms`],
 }
 
 const VERDICT = {

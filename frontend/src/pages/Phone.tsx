@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Light from '../games/light/Light'
 import RuneGame from '../games/rune/Rune'
 import Sword from '../games/sword/Sword'
 import TiltBall from '../games/tilt-ball/TiltBall'
@@ -13,7 +14,7 @@ import { preloadHandModel } from '../lib/hand'
 
 const KEY = 'oroboros.webphone'
 type Who = 'hand' | 'sneaky' | 'bot'
-type GameKind = 'server' | 'tilt-ball' | 'sword' | 'rune'
+type GameKind = 'server' | 'tilt-ball' | 'sword' | 'rune' | 'light'
 type Step = 'ready' | 'claiming' | 'playing' | 'confirm' | 'done' | 'error'
 
 const WHO: [Who, string][] = [
@@ -143,7 +144,7 @@ export default function Phone() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <span className="w-full text-sm opacity-60">Game</span>
-                {(['server', 'tilt-ball', 'sword', 'rune'] as GameKind[]).map((g) => (
+                {(['server', 'tilt-ball', 'sword', 'rune', 'light'] as GameKind[]).map((g) => (
                   <button key={g} onClick={() => setGame(g)} className={chip(game === g)}>
                     {g === 'server' ? 'as the server says' : g}
                   </button>
@@ -158,7 +159,14 @@ export default function Phone() {
           {step === 'claiming' && <p className="opacity-60">Contacting 0roboros…</p>}
 
           {step === 'playing' &&
-            (kind === 'rune' ? (
+            (kind === 'light' ? (
+              <Light
+                player={who}
+                session={parseSession(code)}
+                onFinished={afterGame}
+                onError={fail}
+              />
+            ) : kind === 'rune' ? (
               <RuneGame
                 player={who}
                 session={parseSession(code)}

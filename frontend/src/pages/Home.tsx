@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Light from '../games/light/Light'
 import Noise from '../games/noise/Noise'
 import RuneGame from '../games/rune/Rune'
 import Sword from '../games/sword/Sword'
@@ -11,12 +12,13 @@ import { hasTouch, isSecure, requestMotionPermission } from '../lib/telemetry'
 // `?dev` in the URL shows the old mouse / phone-tilt modes for testing.
 const DEV = new URLSearchParams(location.search).has('dev')
 
-type Game = 'tilt-ball' | 'sword' | 'rune' | 'noise'
+type Game = 'tilt-ball' | 'sword' | 'rune' | 'noise' | 'light'
 const GAMES: [Game, string][] = [
   ['tilt-ball', 'Ring in the wind'],
   ['sword', 'Catch the sword'],
   ['rune', 'Draw the rune'],
   ['noise', 'Find the zone'], // prototype: local result only, not in the challenge rotation
+  ['light', 'Light check'],
 ]
 
 export default function Home() {
@@ -46,6 +48,12 @@ export default function Home() {
           <Noise
             key={player}
             player={player === 'hand' ? 'hand' : 'pointer'}
+            onExit={() => setPlayer(null)}
+          />
+        ) : game === 'light' ? (
+          <Light
+            key={player}
+            player={player === 'tilt' ? 'pointer' : player}
             onExit={() => setPlayer(null)}
           />
         ) : game === 'rune' ? (
