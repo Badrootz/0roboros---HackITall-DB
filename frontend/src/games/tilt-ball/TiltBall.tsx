@@ -491,7 +491,7 @@ const LABELS: Record<string, [string, (v: number) => string]> = {
   corrections: ['Corrections after gust', (v) => v.toFixed(1)],
   exploration: ['Exploring at start', (v) => `${Math.round(v * 100)}%`],
   env_flags: ['Suspicious environment', (v) => `${v} flag${v === 1 ? '' : 's'}`],
-  gusts_noticed: ['Gusts noticed', (v) => `${v} / 5`],
+  gusts_noticed: ['Gusts noticed', (v) => `${v} / 7`],
   on_target: ['Time on target', (v) => `${Math.round(v * 100)}%`],
   curve_slowdown: ['Slows down in curves', (v) => `${v.toFixed(2)} (people −0.14 … −0.33)`],
   law_fit: ['Fits the curve law', (v) => v.toFixed(2)],
