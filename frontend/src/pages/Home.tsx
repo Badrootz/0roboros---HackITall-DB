@@ -10,7 +10,8 @@ import { hasTouch, isSecure, requestMotionPermission } from '../lib/telemetry'
 
 // Product decision: the camera is the ONLY way in (a fallback would be the attacker's way in).
 // `?dev` in the URL shows the old mouse / phone-tilt modes for testing.
-const DEV = new URLSearchParams(location.search).has('dev')
+const QUERY = new URLSearchParams(location.search)
+const DEV = QUERY.has('dev')
 
 type Game = 'tilt-ball' | 'sword' | 'rune' | 'zone' | 'light'
 const GAMES: [Game, string][] = [
@@ -21,9 +22,15 @@ const GAMES: [Game, string][] = [
   ['light', 'Light check'],
 ]
 
+// `?game=<id>` preselects a game, `&play=hand` starts it right away (the app's "Demo games" screen uses both).
+const START_GAME = GAMES.find(([id]) => id === QUERY.get('game'))?.[0] ?? 'tilt-ball'
+const START_PLAYER: Player | null = QUERY.get('play') === 'hand' ? 'hand' : null
+// Opened by the app's "Demo games" list: a game's Back returns to that list instead of this page.
+const FROM_APP = START_PLAYER !== null && Boolean(window.ReactNativeWebView)
+
 export default function Home() {
-  const [game, setGame] = useState<Game>('tilt-ball')
-  const [player, setPlayer] = useState<Player | null>(null)
+  const [game, setGame] = useState<Game>(START_GAME)
+  const [player, setPlayer] = useState<Player | null>(START_PLAYER)
   const [backend, setBackend] = useState('checking…')
 
   useEffect(() => {
@@ -39,6 +46,9 @@ export default function Home() {
     setPlayer(hasTouch() && isSecure() && (await requestMotionPermission()) ? 'tilt' : 'pointer')
   }
 
+  const exit = () =>
+    FROM_APP ? window.ReactNativeWebView?.postMessage(JSON.stringify({ type: 'done' })) : setPlayer(null)
+
   const secondary = 'rounded-full bg-black/5 px-5 py-3 font-medium active:scale-95 dark:bg-white/10'
 
   return (
@@ -48,28 +58,28 @@ export default function Home() {
           <Noise
             key={player}
             player={player === 'tilt' ? 'pointer' : player}
-            onExit={() => setPlayer(null)}
+            onExit={exit}
           />
         ) : game === 'light' ? (
           <Light
             key={player}
             player={player === 'tilt' ? 'pointer' : player}
-            onExit={() => setPlayer(null)}
+            onExit={exit}
           />
         ) : game === 'rune' ? (
           <RuneGame
             key={player}
             player={player === 'tilt' ? 'pointer' : player}
-            onExit={() => setPlayer(null)}
+            onExit={exit}
           />
         ) : game === 'sword' ? (
           <Sword
             key={player}
             player={player === 'tilt' ? 'pointer' : player}
-            onExit={() => setPlayer(null)}
+            onExit={exit}
           />
         ) : (
-          <TiltBall key={player} player={player} onExit={() => setPlayer(null)} />
+          <TiltBall key={player} player={player} onExit={exit} />
         )
       ) : (
         <>
