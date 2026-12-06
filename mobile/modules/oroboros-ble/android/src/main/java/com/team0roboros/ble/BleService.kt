@@ -128,13 +128,13 @@ class BleService : Service() {
     if (pending.isNotEmpty() && (now - lastFlush >= FLUSH_MS || pending.size >= MAX_BATCH)) flush(now)
     store.savePending(pending)
     pendingCount = pending.size
-    notifyStatus("Meeting people nearby · ${nearby(now)} now · ${metToday(now)} today")
+    notifyStatus("Meeting people nearby · ${nearby(now)} now")
   }
 
   private fun record(peerId: String, rssi: Int) {
     val now = System.currentTimeMillis()
     val isNew = seen.put(peerId, now) == null
-    if (isNew) notifyStatus("Meeting people nearby · ${nearby(now)} now · ${metToday(now)} today") // don't wait for the next tick
+    if (isNew) notifyStatus("Meeting people nearby · ${nearby(now)} now") // don't wait for the next tick
     val prev = pending[peerId]
     // one entry per peer per batch: keep the strongest signal (the closest moment)
     if (prev == null || rssi > prev.rssi) pending[peerId] = BleStore.Contact(now, rssi)

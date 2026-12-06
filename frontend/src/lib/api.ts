@@ -59,6 +59,9 @@ export type Onboarding = {
   next_kind: 'tilt-ball' | 'sword' | 'rune' | null
 }
 
+/** GET /api/devices/me/people (app only): different people met in person, reciprocal. Never the score. */
+export type PeopleMet = { met_24h: number; met_7d: number }
+
 // ---- judge dashboard (demo only) -------------------------------------------
 
 export type TrustPart = { value: number; reason: string } // value 0..1

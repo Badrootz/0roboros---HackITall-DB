@@ -25,6 +25,12 @@ export type Onboarding = {
   next_kind: ChallengeKind | null
 }
 
+/** Different people (devices) met in person — reciprocal, deduplicated by the server. Never the score. */
+export type PeopleMet = {
+  met_24h: number
+  met_7d: number
+}
+
 // ---- Verification sessions (QR flow) ----
 /** What the site's page may show. The real status only reaches the site's server (siteverify). */
 export type ShownAs = 'pending' | 'success' | 'denied'
@@ -82,6 +88,8 @@ const real = {
   /** The token is shown once: keep it in SecureStore. */
   registerDevice: (body: DeviceRegistration) => post<DeviceCredentials>('/api/devices', body),
   onboarding: (token: string) => call<Onboarding>('/api/devices/me/onboarding', {}, token),
+  /** 🟡 until P1 ships it (404 before that). */
+  peopleMet: (token: string) => call<PeopleMet>('/api/devices/me/people', {}, token),
   /** 409 = already claimed by a device, 410 = expired. */
   claimSession: (sessionId: string, token: string) =>
     post<ClaimResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/claim`, {}, token),
@@ -98,6 +106,7 @@ const mock: typeof real = {
   health: async () => ({ status: 'ok (mock)' }),
   registerDevice: async () => ({ device_id: 'd_mock', device_token: 'mock-token' }),
   onboarding: async () => ({ games_done: 0, games_needed: 3, done: false, next_kind: 'tilt-ball' }),
+  peopleMet: async () => ({ met_24h: 2, met_7d: 5 }),
   claimSession: async () => ({ decision: 'challenge', challenge_kind: 'tilt-ball' }),
   sendLocation: async () => ({ ok: true }),
   sendBle: async () => ({ ok: true }),

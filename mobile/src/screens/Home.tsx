@@ -1,7 +1,7 @@
 // Home: device status + "Scan code". Never shows the trust score (rule: only /judge sees it).
 import { useEffect, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
-import { api, type LocationDaySummary } from '../api'
+import { api, type LocationDaySummary, type PeopleMet } from '../api'
 import { allowBackground, bleSupported, startBle, stopBle, subscribe, type BleState } from '../ble'
 import { API_URL, MOCK } from '../config'
 import { loadDevice } from '../device'
@@ -14,6 +14,7 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
   const [today, setToday] = useState<LocationDaySummary | null>(null)
   const [steps, setSteps] = useState<number | null>(null)
   const [deviceId, setDeviceId] = useState('')
+  const [people, setPeople] = useState<PeopleMet | null>(null)
 
   async function refresh() {
     api
@@ -23,7 +24,10 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
     setTracking(await isTracking().catch(() => false))
     setToday(await todaySummary().catch(() => null))
     setSteps(await todaySteps().catch(() => null))
-    if (__DEV__) setDeviceId((await loadDevice().catch(() => null))?.device_id ?? '')
+    const device = await loadDevice().catch(() => null)
+    if (__DEV__) setDeviceId(device?.device_id ?? '')
+    // People met = the server's count (devices, both phones saw each other). Until P1 ships it: '–'.
+    if (device) api.peopleMet(device.device_token).then(setPeople).catch(() => setPeople(null))
   }
 
   const [ble, setBle] = useState<BleState | null>(null)
@@ -79,7 +83,8 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
         {ble?.running && (
           <View style={{ gap: 8 }}>
             <Stat value={ble.nearby} label="Nearby now" />
-            <Stat value={ble.metToday} label="Met today" />
+            <Stat value={people?.met_24h ?? '–'} label="People met today" />
+            <Stat value={people?.met_7d ?? '–'} label="People met this week" />
           </View>
         )}
         {ble?.running && (

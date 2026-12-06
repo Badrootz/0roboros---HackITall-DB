@@ -111,6 +111,14 @@ class Onboarding(BaseModel):
     next_kind: Literal["tilt-ball", "sword", "rune"] | None = None  # null once done
 
 
+class PeopleMet(BaseModel):
+    """GET /api/devices/me/people — different devices met in person (reciprocal, like the trust engine).
+    Counts only, never the score or who."""
+
+    met_24h: int
+    met_7d: int
+
+
 class SiteVerifyRequest(BaseModel):
     session_id: str
 
