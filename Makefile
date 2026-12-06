@@ -5,7 +5,7 @@ MODEL := frontend/public/models/hand_landmarker.task
 MODEL_URL := https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 DEPS := $(VENV)/.installed frontend/node_modules/.installed $(MODEL)
 
-.PHONY: setup dev backend frontend test demo share tunnel bot clean mobile android reset-demo
+.PHONY: setup dev backend frontend test demo share tunnel bot stage-bot clean mobile android reset-demo
 
 # First `make dev` installs everything automatically; later runs skip it.
 setup: $(DEPS)
@@ -60,6 +60,9 @@ tunnel:           ## public HTTPS URL for phones (sensors + mic need HTTPS). POR
 
 bot: $(VENV)/.installed   ## naive API bot against the local backend
 	$(PY) bots/api_bot.py
+
+stage-bot: $(VENV)/.installed   ## on stage: a bot "sends" EUR 4000, sure it won (tarpit) -> then show /judge. TRUTH=1 prints what really happened
+	$(PY) bots/stage_bot.py $(if $(TRUTH),--truth)
 
 mobile/node_modules/.installed: mobile/package.json
 	cd mobile && npm install
