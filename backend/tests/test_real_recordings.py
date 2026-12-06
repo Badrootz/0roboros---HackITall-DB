@@ -17,7 +17,7 @@ from app.models import Challenge, TelemetryEvent
 from app.scoring import score
 
 PHONE = Path(__file__).resolve().parents[2] / "data" / "recordings" / "p3-phone"
-TUNED = ("tilt-ball", "sword", "light", "zone")
+TUNED = ("tilt-ball", "sword", "light", "zone", "rune")
 REPLAY_KINDS = ("zone",)  # tilt-ball / sword replays are blocked by the seed check (test_replay.py)
 
 

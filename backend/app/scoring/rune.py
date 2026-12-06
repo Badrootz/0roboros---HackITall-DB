@@ -157,7 +157,8 @@ def score_rune(challenge: Challenge, telemetry: list[TelemetryEvent]) -> dict[st
     parts = {  # each 0..1, 1 = human-like
         "law": (
             0.3,
-            0.0 if beta is None else ramp(-beta, 0.08, 0.18) * (1.0 if beta > -0.7 else 0.3),
+            # 0.08-0.13 (was 0.08-0.18): real phone rounds β -0.139…-0.279 (data/splits.json)
+            0.0 if beta is None else ramp(-beta, 0.08, 0.13) * (1.0 if beta > -0.7 else 0.3),
         ),
         "fit": (0.2, 0.0 if r2 is None else ramp(r2, 0.05, 0.15)),
         "speed": (0.2, 0.0 if cv is None else ramp(cv, 0.12, 0.25)),
