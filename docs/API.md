@@ -30,7 +30,7 @@ Known `hardware_id` → **same `device_id`** (history kept), new token, the old 
 One `hardware_id` = one device (anti-farm: reinstalling can't mint fresh devices). Without `hardware_id` → a new device
 each time, as before. Honest limit: a script can invent hardware_ids — real proof of a phone is Play Integrity (parked).
 | ✅ `GET /api/devices/me/onboarding` (device) | → `{"games_done": 1, "games_needed": 3, "done": false, "next_kind": "sword"}` (`next_kind` null once done). Tutorial progress only — never the trust score |
-| 🟡 `GET /api/devices/me/people` (device) | → `{"met_24h": 2, "met_7d": 5}` — how many **different people (devices)** this phone met in person in the last 24 h / 7 days, counted the way the trust engine counts them: rotating ids resolved to devices, **both phones saw each other** (±30 min), each device once however often you met. Counts only — never the trust score or who they are. The app shows these as "People met" (its own BLE count is per rotating id, so the same person counts again every 15 min) |
+| ✅ `GET /api/devices/me/people` (device) | → `{"met_24h": 2, "met_7d": 5}` — how many **different people (devices)** this phone met in person in the last 24 h / 7 days, counted the way the trust engine counts them: rotating ids resolved to devices, **both phones saw each other** (±30 min), each device once however often you met. Counts only — never the trust score or who they are. The app shows these as "People met" (its own BLE count is per rotating id, so the same person counts again every 15 min) |
 
 ### Onboarding (tutorial) — backend ✅ · web 🟡 · app ✅
 A new device plays **3 short games** (tilt-ball, sword, rune) right after registering, presented as

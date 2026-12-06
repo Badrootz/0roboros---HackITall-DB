@@ -2,15 +2,16 @@ import hashlib
 import hmac
 import os
 import secrets
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends
 from sqlmodel import Session, select
 
 from ..auth import current_device, hash_token, new_token
-from ..db import Device, get_db
-from ..models import DeviceCreate, DeviceCreated, Onboarding
+from ..db import Device, get_db, now
+from ..models import DeviceCreate, DeviceCreated, Onboarding, PeopleMet
 from ..trust.decide import next_kind
-from ..trust.engine import ONBOARDING_GAMES, games_played
+from ..trust.engine import ONBOARDING_GAMES, games_played, met_in_person
 
 router = APIRouter(prefix="/api", tags=["devices"])
 
@@ -60,3 +61,15 @@ def onboarding(
         done=done,
         next_kind=None if done else next_kind(db, device),
     )
+
+
+@router.get("/devices/me/people", response_model=PeopleMet)
+def people_met(device: Device = Depends(current_device), db: Session = Depends(get_db)) -> PeopleMet:
+    """How many different people this phone met in person (24 h / 7 days), counted like the trust
+    engine (the app's own BLE count is per rotating id). Counts only, never the score or who."""
+    t = now()
+    return PeopleMet(
+        met_24h=len(met_in_person(db, device, t - timedelta(hours=24))),
+        met_7d=len(met_in_person(db, device, t - timedelta(days=7))),
+    )
+

@@ -290,6 +290,27 @@ def _people(db: Session, device: Device) -> tuple[float, str, str]:
     return value, reason, "real"
 
 
+def met_in_person(db: Session, device: Device, since: datetime) -> set[str]:
+    """Different devices met since `since`, counted like `_people`: rotating ids resolved to
+    devices, both phones saw each other (±30 min), each device once. For GET /devices/me/people."""
+    contacts = db.exec(
+        select(BleContactRow).where(
+            BleContactRow.device_id == device.id, BleContactRow.seen_at >= since
+        )
+    ).all()
+    my_ids = set(
+        db.exec(select(RotatingIdRow.rotating_id).where(RotatingIdRow.device_id == device.id)).all()
+    )
+    met: set[str] = set()
+    for c in contacts:
+        peer_id = _owner_of(db, c.peer_id)
+        if peer_id is None or peer_id == device.id or peer_id in met:
+            continue
+        if _saw_me_back(db, peer_id, my_ids, utc(c.seen_at)):
+            met.add(peer_id)
+    return met
+
+
 def _owner_of(db: Session, rotating_id: str) -> str | None:
     return db.exec(
         select(RotatingIdRow.device_id)
