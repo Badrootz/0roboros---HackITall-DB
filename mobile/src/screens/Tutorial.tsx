@@ -15,19 +15,27 @@ const KIND_TEXT: Record<ChallengeKind, string> = {
   sword: 'Swipe through targets with your hand in front of the camera.',
 }
 
+// Same order as the backend's next_kind; used by the demo replay (no server progress there).
+export const REPLAY_KINDS: readonly ChallengeKind[] = ['rune', 'zone', 'light']
+
 export default function Tutorial({
   token,
+  replay,
   onPlay,
   onDone,
 }: {
   token: string
+  /** Demo replay (EXPO_PUBLIC_DEMO): games already played, 0..3, kept in the app — not
+   * GET /api/devices/me/onboarding. The games run without the device token, so they never count. */
+  replay?: number
   onPlay: (kind: ChallengeKind) => void
   onDone: () => void
 }) {
-  const [progress, setProgress] = useState<Onboarding | null>(null)
+  const [loaded, setProgress] = useState<Onboarding | null>(null)
   const [error, setError] = useState('')
 
   function load() {
+    if (replay !== undefined) return
     setError('')
     api
       .onboarding(token)
@@ -36,6 +44,26 @@ export default function Tutorial({
   }
 
   useEffect(load, [])
+
+  const progress: Onboarding | null =
+    replay === undefined
+      ? loaded
+      : {
+          games_done: replay,
+          games_needed: REPLAY_KINDS.length,
+          done: replay >= REPLAY_KINDS.length,
+          next_kind: REPLAY_KINDS[Math.min(replay, REPLAY_KINDS.length - 1)],
+        }
+
+  if (replay !== undefined && progress?.done)
+    return (
+      <Screen style={{ justifyContent: 'center' }}>
+        <Title sub="Three short games, a little of how you move each time — never a test, never a score.">
+          Done — that's how 0roboros gets to know you
+        </Title>
+        <Button title="Back to Home" onPress={onDone} />
+      </Screen>
+    )
 
   const kind = progress?.next_kind ?? 'rune'
   return (

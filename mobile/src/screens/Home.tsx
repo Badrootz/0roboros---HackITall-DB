@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
 import { api, type LocationDaySummary, type PeopleMet } from '../api'
 import { allowBackground, bleSupported, startBle, stopBle, subscribe, type BleState } from '../ble'
-import { API_URL, MOCK } from '../config'
+import { API_URL, DEMO, MOCK } from '../config'
 import { loadDevice } from '../device'
 import { isTracking, requestStepPermission, startTracking, todaySteps, todaySummary } from '../location'
 import { Brand, Button, Card, colors, Row, Screen } from '../ui'
@@ -11,10 +11,13 @@ import { Brand, Button, Card, colors, Row, Screen } from '../ui'
 export default function Home({
   onScan,
   onGames,
+  onReplay,
   onForget,
 }: {
   onScan: () => void
   onGames: () => void
+  /** Demo only (EXPO_PUBLIC_DEMO=1): replay the new-account tutorial; rounds don't count for this phone. */
+  onReplay: () => void
   onForget: () => void
 }) {
   const [backend, setBackend] = useState('checking…')
@@ -58,6 +61,7 @@ export default function Home({
 
       <Button title="Scan verification code" onPress={onScan} />
       <Button title="Demo: play our games" kind="secondary" onPress={onGames} />
+      {DEMO && <Button title="Getting to know you" kind="secondary" onPress={onReplay} />}
 
       <Card title="Your routine">
         <Row

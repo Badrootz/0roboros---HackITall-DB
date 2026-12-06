@@ -6,3 +6,6 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL || SHARED_URL).replace(/
 
 // EXPO_PUBLIC_MOCK=1 → the app uses canned API answers (test screens before the backend is ready).
 export const MOCK = process.env.EXPO_PUBLIC_MOCK === '1'
+
+// EXPO_PUBLIC_DEMO=1 → extra demo-only buttons on Home ("Getting to know you" replay). Restart Metro after changing.
+export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1'

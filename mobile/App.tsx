@@ -18,12 +18,12 @@ import { Button, colors, LOGO, Screen, Title } from './src/ui'
 type View_ =
   | { name: 'loading' }
   | { name: 'onboarding' }
-  | { name: 'tutorial' }
+  | { name: 'tutorial'; replay?: number } // replay = demo "Getting to know you" (local step 0..3, no token)
   | { name: 'home' }
   | { name: 'scan' }
   | { name: 'games' }
   | { name: 'demo'; uri: string }
-  | { name: 'play'; uri: string; tutorial: boolean }
+  | { name: 'play'; uri: string; tutorial: boolean; replay?: number }
   | { name: 'result'; ok: boolean; text: string }
 
 export default function App() {
@@ -55,7 +55,9 @@ export default function App() {
     else setView(done) // allow (biometric was already confirmed before the claim)
   }
 
-  function onPlayed(msg: PlayMessage, tutorial: boolean) {
+  function onPlayed(msg: PlayMessage, tutorial: boolean, replay?: number) {
+    // replay: the app counts the step itself (a failed round just offers the same game again)
+    if (replay !== undefined) return setView({ name: 'tutorial', replay: msg.type === 'done' ? replay + 1 : replay })
     if (tutorial) return setView({ name: 'tutorial' }) // Tutorial reloads progress → next game or home
     setView(msg.type === 'done' ? done : { name: 'result', ok: false, text: msg.message })
   }
@@ -80,20 +82,24 @@ export default function App() {
         />
       )
       break
-    case 'tutorial':
+    case 'tutorial': {
+      const { replay } = view
       screen = (
         <Tutorial
           token={device!.device_token}
-          onPlay={(kind) => setView({ name: 'play', uri: onboardingUrl(kind), tutorial: true })}
+          replay={replay}
+          onPlay={(kind) => setView({ name: 'play', uri: onboardingUrl(kind), tutorial: true, replay })}
           onDone={home}
         />
       )
       break
+    }
     case 'home':
       screen = (
         <Home
           onScan={() => setView({ name: 'scan' })}
           onGames={() => setView({ name: 'games' })}
+          onReplay={() => setView({ name: 'tutorial', replay: 0 })}
           onForget={() => {
             stopBle() // the background service holds the old token
             forgetDevice().then(() => {
@@ -124,13 +130,14 @@ export default function App() {
       screen = <Scan token={device!.device_token} onClaimed={onClaimed} onCancel={home} />
       break
     case 'play': {
-      const { uri, tutorial } = view
+      const { uri, tutorial, replay } = view
       screen = (
         <Play
           uri={uri}
-          token={device!.device_token}
-          onDone={(msg) => onPlayed(msg, tutorial)}
-          onCancel={tutorial ? () => setView({ name: 'tutorial' }) : home}
+          // replay: no token (like the demo games list) → scored by the server, never counts for this phone
+          token={replay !== undefined ? '' : device!.device_token}
+          onDone={(msg) => onPlayed(msg, tutorial, replay)}
+          onCancel={tutorial ? () => setView({ name: 'tutorial', replay }) : home}
         />
       )
       break
