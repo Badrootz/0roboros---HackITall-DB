@@ -426,28 +426,32 @@ export default function RuneGame({ player, onExit, session, quiet, onFinished, o
     <div className="flex w-full max-w-md flex-col items-center gap-5">
       <div className="relative">
         <canvas ref={canvasRef} className="touch-none rounded-3xl" />
-        {player === 'hand' && phase !== 'done' && (
-          <canvas
-            ref={previewRef}
-            width={160}
-            height={120}
-            className="absolute right-2 bottom-2 w-24 rounded-xl opacity-80 shadow-lg ring-1 ring-black/10"
-          />
-        )}
       </div>
 
       {phase !== 'done' && (
-        <p className="max-w-xs text-center text-sm opacity-70">
-          {phase === 'playing'
-            ? 'Follow the line to the ring at the end.'
-            : phase === 'scoring' || phase === 'cast'
-              ? 'Scoring…'
-              : phase === 'error'
-                ? `Error: ${error}`
-                : phase === 'loading' && player === 'hand'
-                  ? status || 'Starting…'
-                  : HINT[player]}
-        </p>
+        <div className="flex items-center gap-3">
+          {player === 'hand' && (
+            <canvas
+              ref={previewRef}
+              width={160}
+              height={120}
+              className="w-16 shrink-0 rounded-lg opacity-90 shadow ring-1 ring-black/10 dark:ring-white/10"
+            />
+          )}
+          <p
+            className={`max-w-xs text-sm opacity-70 ${player === 'hand' ? 'text-left' : 'text-center'}`}
+          >
+            {phase === 'playing'
+              ? 'Follow the line to the ring at the end.'
+              : phase === 'scoring' || phase === 'cast'
+                ? 'Scoring…'
+                : phase === 'error'
+                  ? `Error: ${error}`
+                  : phase === 'loading' && player === 'hand'
+                    ? status || 'Starting…'
+                    : HINT[player]}
+          </p>
+        </div>
       )}
 
       {verdict && <Result verdict={verdict} />}

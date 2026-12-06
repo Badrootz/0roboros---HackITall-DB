@@ -343,7 +343,14 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
           // can tell jump games from the old wind games)
           rec.record(
             'frame',
-            { bx: r3(s.x), by: r3(s.y), ux: r3(input.ux), uy: r3(input.uy), tx: r3(target[0]), ty: r3(target[1]) },
+            {
+              bx: r3(s.x),
+              by: r3(s.y),
+              ux: r3(input.ux),
+              uy: r3(input.uy),
+              tx: r3(target[0]),
+              ty: r3(target[1]),
+            },
             t,
           )
 
@@ -420,32 +427,36 @@ export default function TiltBall({ player, onExit, session, quiet, onFinished, o
     <div className="flex w-full max-w-md flex-col items-center gap-5">
       <div ref={cardRef} className="relative transition-transform duration-75 ease-out">
         <canvas ref={canvasRef} className="touch-none rounded-full" />
-        {player === 'hand' && phase !== 'done' && (
-          <canvas
-            ref={previewRef}
-            width={160}
-            height={120}
-            className="absolute right-0 bottom-0 w-28 rounded-xl shadow-lg ring-1 ring-black/10"
-          />
-        )}
       </div>
 
       {phase !== 'done' && (
-        <p className="max-w-xs text-center text-sm opacity-70">
-          {phase === 'playing'
-            ? 'Keep the ball inside the ring. When the wind blows or the ring jumps, pull the ball back in.'
-            : phase === 'scoring'
-              ? 'Scoring…'
-              : phase === 'error'
-                ? `Error: ${error}`
-                : phase === 'loading' && player === 'hand'
-                  ? status || 'Starting…'
-                  : phase === 'practice'
-                    ? 'Practice (no wind yet): the blue ring follows your hand and pulls the ball. Pull the ball into the dashed circle — left, then right.'
-                    : phase === 'countdown' && player === 'hand'
-                      ? 'Show one hand to the camera. The blue ring follows it and is tied to the ball by a string. When the wind blows it away or the ring jumps, pull it back in.'
-                      : HINT[player]}
-        </p>
+        <div className="flex items-center gap-3">
+          {player === 'hand' && (
+            <canvas
+              ref={previewRef}
+              width={160}
+              height={120}
+              className="w-16 shrink-0 rounded-lg opacity-90 shadow ring-1 ring-black/10 dark:ring-white/10"
+            />
+          )}
+          <p
+            className={`max-w-xs text-sm opacity-70 ${player === 'hand' ? 'text-left' : 'text-center'}`}
+          >
+            {phase === 'playing'
+              ? 'Keep the ball inside the ring. When the wind blows or the ring jumps, pull the ball back in.'
+              : phase === 'scoring'
+                ? 'Scoring…'
+                : phase === 'error'
+                  ? `Error: ${error}`
+                  : phase === 'loading' && player === 'hand'
+                    ? status || 'Starting…'
+                    : phase === 'practice'
+                      ? 'Practice (no wind yet): the blue ring follows your hand and pulls the ball. Pull the ball into the dashed circle — left, then right.'
+                      : phase === 'countdown' && player === 'hand'
+                        ? 'Show one hand to the camera. The blue ring follows it and is tied to the ball by a string. When the wind blows it away or the ring jumps, pull it back in.'
+                        : HINT[player]}
+          </p>
+        </div>
       )}
 
       {verdict && <Result verdict={verdict} />}

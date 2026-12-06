@@ -141,6 +141,9 @@ export function environmentFlags(cameraLabel: string) {
 export function drawPreview(c: HTMLCanvasElement, video: HTMLVideoElement, hand: Hand | null) {
   const ctx = c.getContext('2d')
   if (!ctx || !video.videoWidth) return
+  // keep the camera's own shape (portrait on a phone, landscape on a laptop) instead of stretching it
+  const fit = Math.round((c.width * video.videoHeight) / video.videoWidth)
+  if (c.height !== fit) c.height = fit
   const { width: w, height: h } = c
   ctx.save()
   ctx.translate(w, 0)
