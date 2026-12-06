@@ -27,7 +27,7 @@ def verify(kind, events, session=False):
     if not session:
         c = http.get("/api/challenge", params={"kind": kind}).json()
         v = http.post("/api/verify", json={"challenge_id": c["id"], "telemetry": events}).json()
-        return v["verdict"], v["human_score"]
+        return v["verdict"], v["signals"].get("on_target", v["signals"].get("catches"))
     _, auth = register("rt2 replay")
     # the server picks the session's game (tilt-ball -> sword -> rune by games played): throwaway
     # games first so the rotation lands on the recording's game
@@ -46,9 +46,11 @@ def verify(kind, events, session=False):
 
 TRIES = 6  # every challenge has a new random seed, so a replay is a lottery: count the wins
 for r in recs:
-    wins = [verify(r["kind"], r["events"])[0] == "human" for _ in range(TRIES)]
+    got = [verify(r["kind"], r["events"]) for _ in range(TRIES)]
+    wins = [v == "human" for v, _ in got]
+    seen = sorted(round(x, 2) for _, x in got if x is not None)
     check(f"naive replay {r['tag']} ({r['kind']}, was {r['verdict']})", any(wins),
-          f"-> human in {sum(wins)} of {TRIES} new challenges")
+          f"-> human in {sum(wins)} of {TRIES} new challenges (on_target/catches {seen})")
     st = [verify(r["kind"], r["events"], session=True)[0] for _ in range(3)]
     check(f"naive replay {r['tag']} in a session", "allowed" in st, f"-> siteverify {st}")
 

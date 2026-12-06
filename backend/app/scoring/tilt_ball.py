@@ -36,6 +36,12 @@ GUST_ACCEL = 2.0  # plain gust (same as the old wind game)
 JUMP_WIND = 2.0  # gust that comes with a jump, from the new spot back toward the old one
 
 
+# Physics (= world.ts): the server re-plays the ball from the recorded cursor, so the client's ball
+# position is never trusted and a game played for another seed doesn't keep THIS ball in THIS ring.
+ACCEL, FRICTION, BALL_R = 2.2, 2.5, 0.06
+ROPE_LEN, ROPE_K = 0.3, 3
+
+
 def is_jump(i: int) -> bool:
     return i % JUMP_EVERY == JUMP_EVERY - 1
 
@@ -102,6 +108,52 @@ def target_track(t, gusts: list[dict]):
     for g, (x, y) in zip(gusts, target_spots(gusts), strict=True):
         tx[t >= g["t"]], ty[t >= g["t"]] = x, y
     return tx, ty
+
+
+SEED_MATCH_MIN = 0.9  # share of frames whose recorded target must be this seed's (sword: sx)
+
+
+def wind_force(t_ms: float, gusts: list[dict], dirs: list[tuple[float, float]]) -> tuple[float, float]:
+    """= windAt() in world.ts."""
+    for i, (g, (dx, dy)) in enumerate(zip(gusts, dirs, strict=True)):
+        if g["t"] <= t_ms < g["t"] + g["dur"]:
+            k = JUMP_WIND if is_jump(i) else GUST_ACCEL
+            return dx * k, dy * k
+    return 0.0, 0.0
+
+
+def resim_ball(t, ux, uy, gusts: list[dict], rope: bool = True):
+    """The ball the server computes from the recorded cursor (= the game loop in TiltBall.tsx:
+    starts centred and still; per frame dt = time since the last frame, capped at 50 ms; rope pull
+    (camera / mouse) or the input as the force (phone tilt); wind from the seed; round arena)."""
+    dirs = wind_dirs(gusts)
+    x = y = vx = vy = 0.0
+    bx, by = np.zeros(len(t)), np.zeros(len(t))
+    for i in range(len(t)):
+        dt = min((t[i] - t[i - 1]) / 1000, 0.05) if i else 0.0
+        fx, fy = ux[i], uy[i]
+        if rope:
+            dx, dy = ux[i] - x, uy[i] - y
+            d = math.hypot(dx, dy)
+            k = ROPE_K * (d - ROPE_LEN) / d if d > ROPE_LEN else 0.0
+            fx, fy = k * dx, k * dy
+            m = math.hypot(fx, fy)
+            if m > 1:
+                fx, fy = fx / m, fy / m
+        gx, gy = wind_force(t[i], gusts, dirs)
+        vx += (fx * ACCEL + gx - FRICTION * vx) * dt
+        vy += (fy * ACCEL + gy - FRICTION * vy) * dt
+        x += vx * dt
+        y += vy * dt
+        r, mx = math.hypot(x, y), 1 - BALL_R
+        if r > mx:
+            nx, ny = x / r, y / r
+            x, y = nx * mx, ny * mx
+            vn = vx * nx + vy * ny
+            if vn > 0:
+                vx, vy = vx - 1.4 * vn * nx, vy - 1.4 * vn * ny
+        bx[i], by[i] = x, y
+    return bx, by
 
 
 def recording_options(seed: int, telemetry: list[TelemetryEvent]) -> dict:
@@ -220,10 +272,28 @@ def score_tilt_ball(
         np.array([float(e.data.get(k, 0)) for e in frames]) for k in ("bx", "by", "ux", "uy")
     )
 
+    if mode == "jump":
+        # replay guard: every frame carries the ring the player saw; it must be *this* seed's ring
+        # (a recording from another challenge, or one with tx/ty stripped, fails here)
+        tx, ty = target_track(t, gusts)
+        ctx, cty = (np.array([float(e.data.get(k, np.nan)) for e in frames]) for k in ("tx", "ty"))
+        match = float(np.mean((np.abs(ctx - tx) < 0.01) & (np.abs(cty - ty) < 0.01)))
+        if match < SEED_MATCH_MIN:
+            return {"human_score": 0.0, "seed_match": match, "seed_mismatch": 1.0}
+
     reactions = reaction_times(t, ux, uy, gusts, mode)
-    tx, ty = target_track(t, gusts) if mode == "jump" else (0.0, 0.0)
+    signals: dict[str, float] = {"gusts_noticed": float(len(reactions))}
+    if mode == "jump":
+        # never trust the client's ball: replay it from the cursor (rope, or tilt = input as force)
+        sims = [resim_ball(t, ux, uy, gusts, rope) for rope in (True, False)]
+        drifts = [float(np.median(np.hypot(sx - bx, sy - by))) for sx, sy in sims]
+        best = int(np.argmin(drifts))
+        bx, by = sims[best]
+        signals["ball_drift"] = drifts[best]  # honest clients ~0.001 (browser, 35-60 fps)
+    else:  # old wind recordings (offline tools only): other physics back then, trust the file
+        tx, ty = 0.0, 0.0
     on_target = float(np.mean(np.hypot(bx - tx, by - ty) < TARGET_R))
-    signals = {"gusts_noticed": float(len(reactions)), "on_target": on_target}
+    signals["on_target"] = on_target
 
     if len(reactions) < 3:  # didn't really play — can't tell
         return {"human_score": 0.5, **signals}
@@ -248,6 +318,8 @@ def score_tilt_ball(
     # Hard evidence vetoes: inhuman speed or white-noise jitter drags the score down no matter
     # how human the rest looks (an average alone lets one faked signal hide another).
     veto = min(0.3 + 0.7 * parts["speed"][1], 0.3 + 0.7 * parts["smoothness"][1])
+    if mode == "jump":  # the server's ball barely near the ring = the cursor wasn't playing this game
+        veto = min(veto, 0.3 + 0.7 * ramp(on_target, 0.10, 0.25))
     human_score = average * veto
 
     # environment red flags (webdriver, software GPU, virtual camera, emulator-still motion) — cheap

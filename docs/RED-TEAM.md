@@ -13,8 +13,9 @@ Scope: attacks that test **rules**, not scorer thresholds. 3–4 (synthetic play
 
 **In one line:** the session/tarpit protocol holds (claims, tokens, sites, timing all blocked). The big hole — a bot
 asking for `kind=baseline` got a real `allowed` without playing, and the same trick farmed trust — is **fixed**
-(fix 1). Biggest open one: **replaying a real person's recording** passes about 1 time in 3, and a `denied` costs
-the attacker nothing, so they retry (fix 5).
+(fix 1). **Replaying a real person's recording** passed about 1 time in 3 — now a replay from another challenge
+is a sure bot and gets tarpitted (fix 5). Biggest open ones: the free scoring oracle, `/api/judge` without a key and
+the QR relay.
 
 ## Results
 
@@ -27,8 +28,8 @@ the attacker nothing, so they retry (fix 5).
 | 1 | **session: the server asked for `tilt-ball`, the bot fetches `kind=baseline`** (that scorer only looks at timing jitter) and posts random events | before: ❌ siteverify **`allowed`**, no game played · now ✅ `400` "this session's game is tilt-ball" | was: 3 HTTP calls | the session's game is the server's (`s.challenge_kind`), another `kind` → `400`; without a session only real game kinds (`baseline` / unknown → `400`) | ✅ fix 1 |
 | 1 | session: verify with a challenge fetched *without* the session + `session_id` | before: ❌ `allowed` · now ✅ `400` | was: 3 HTTP calls | with a `session_id` the challenge must have been issued for that session | ✅ fix 1 |
 | 1 | free scoring oracle: `/api/verify` without a session returns `human_score` + all signals, no token, unlimited | ❌ | nothing — tune a bot offline against our own scorer | return the verdict only in demo mode (`OROBOROS_DEMO=1`, needed by `/`); otherwise `{"ok": true}` like sessions | no |
-| 2 | **naive replay** of a real human recording (`backend/tests/real_games`) on a new challenge | ❌ `human` in 0–4 of 6 new challenges per recording (jury1 0, jury2 2, jury3 3, jury4 4, p01 2); in a session ~1 try in 3 ends `allowed`. A `denied` is not a tarpit → just retry | one recording of a real person + a few retries | the frames must belong to *this* seed: tilt-ball `tx, ty` = `target_track(seed)`, sword `sx` = `drop_schedule(seed)`, and the server re-simulates the ball from the cursor instead of trusting the client's `bx, by` | no |
-| 2 | seed-aware splice: the challenge hands out its `seed` and the game code is public, so the human's reactions are cut and rotated onto the new gusts | ❌ `human` in 1–3 of 6 per recording; `on_target` 1.00 because the server takes the fake ball position | a day of scripting + one real recording, reusable | same as above (kills the fake ball); the rest is an honest limit | no |
+| 2 | **naive replay** of a real human recording (`backend/tests/real_games`) on a new challenge | before: ❌ `human` in 0–5 of 6 new challenges per recording; in a session ~1 try in 3 ends `allowed`, a `denied` → just retry · now ✅ `bot` in 30 of 30, in a session **`tarpit`** 15 of 15 (the bot sees success, learns nothing) | was: one recording of a real person + a few retries | the frames must belong to *this* seed: tilt-ball `tx, ty` = `target_track(seed)`, sword `sx` = `sword_track(seed)` (≥ 90% of frames; real recordings match 100%, another seed ~33%); missing fields count as wrong (`tests/test_replay.py`) | ✅ fix 5 |
+| 2 | seed-aware splice: the challenge hands out its `seed` and the game code is public, so the human's reactions are cut and rotated onto the new gusts | before: ❌ `human` in 1–3 of 6, `on_target` 1.00 from the fake ball · now: ❌ `human` in 0–2 of 6 (jury1 1, jury2 0, p01 2) — the server re-simulates the ball from the cursor (honest browsers drift ≤ 0.001), so `on_target` is the real 0.04–0.40; < 0.25 vetoes | a day of scripting + one real recording, reusable | honest limit; per-device consistency (Q12) + more real data (Q23) | partly (fix 5) |
 | 7 | claim without a token / twice / by a second phone | ✅ `401` / `409` / `409` | — | — | — |
 | 7 | phone B fetches or submits the game of A's session; submit it with no token | ✅ `403` / `403` / `401` | — | — | — |
 | 7 | new game on an already decided session | ✅ `409` | — | — | — |
@@ -50,8 +51,8 @@ the attacker nothing, so they retry (fix 5).
 | 9 | demo bank: `/demo-bank/transfer` returns `real: "blocked_for_review"`, `/demo-bank/balance` doesn't move | ❌ (demo panel by design, Q3) | — | for the demo: keep it, say so. A real bank never sends `real` to the browser | — |
 | 9 | tutorial game (no session, device token) tells the bot its verdict (`bot 0.0`) | ❌ the bot knows it was caught | 1 game | same as the oracle fix: verdict only in demo mode | no |
 
-**Totals (got through):** before → after fix 1: API bypass 5/8 → 1/8 · replay 11/13 → 11/13 (measured as "passes at
-least once in 6 tries") · session abuse 2/14 → 2/14 · trust farming 4/6 → 1/7 (the click farm, added after the fix) ·
+**Totals (got through):** before → after fix 1: API bypass 5/8 → 1/8 · replay 11/13 → 2/13 after fix 5 (measured as
+"passes at least once in 6 tries"; the 2 are seed-aware splices) · session abuse 2/14 → 2/14 · trust farming 4/6 → 1/7 (the click farm, added after the fix) ·
 tarpit leaks 3/8 → 3/8.
 
 **Fix order (cheapest × biggest):**
@@ -60,7 +61,8 @@ tarpit leaks 3/8 → 3/8.
 2. Judge endpoints behind a key (P2's `/judge` sends it). ~5 lines + P2.
 3. `env_check` before the early returns (3 scorers).
 4. Verdict only in demo mode (oracle + tutorial leak).
-5. Replay: frames must match the seed (`tx, ty` / `sx`) + server-side ball. ~20 lines. **The likeliest jury question.**
+5. ✅ Replay: frames must match the seed (`tx, ty` / `sx`) + server-side ball (`scoring/tilt_ball.py`, `sword.py`,
+   tests in `test_replay.py`). **The likeliest jury question.**
 6. Farm: no grace for a suspicious cluster; location only for today/yesterday.
 7. Relay: show site/action/amount on the phone (contract + P3).
 
@@ -100,8 +102,9 @@ person (attack 7).
 - **A real human can be relayed.** Any QR / push approval can be phished ("scan to log in"). Showing what you
   approve on the phone (attack 7 fix) is the standard answer; it doesn't stop a person who approves anything.
 - **Click farms pass.** Paid humans play like humans. We raise the cost per verification; we don't claim to stop them.
-- **Replays of real human games** pass today about 1 in 3; seed checks (fix 5) stop naive replays, splicing real
-  reactions onto new gusts still works sometimes. Per-device consistency (Q12) and more real data (Q23) are next.
+- **Replays of real human games:** a recording from another challenge is now a sure bot (tarpit). An attacker who
+  reads the seed and the public game code can still splice real reactions onto the new gusts and sometimes pass
+  (2 of 3 recordings, ≤ 2 in 6 tries). Per-device consistency (Q12) and more real data (Q23) are next.
 - **Two phones that vouch for each other** are indistinguishable from two friends who installed together.
 - **The tarpit buys time, it doesn't hide forever:** the account owner eventually sees the money didn't move
   (real banks call it "pending review").

@@ -20,7 +20,9 @@ import numpy as np
 
 from .env import env_check
 from ..models import Challenge, TelemetryEvent
-from .tilt_ball import mulberry32, ramp
+from .tilt_ball import SEED_MATCH_MIN, mulberry32, ramp
+
+SWITCH_SLIDE_MS = 120
 
 DROP_COUNT = 6
 FALL_MS = 1100
@@ -50,6 +52,20 @@ def drop_schedule(seed: int) -> tuple[list[dict], int]:
         x2 = -(1 if x >= 0 else -1) * (0.35 + side) if feint else x
         drops.append({"t": t, "x": x, "switch_at": switch_at, "x2": x2})
     return drops, drops[-1]["t"] + FALL_MS + 800
+
+
+def sword_track(t, drops: list[dict]):
+    """sx the game records per frame (= activeDrop + swordX in world.ts): 9 = no sword falling."""
+    sx = np.full(len(t), 9.0)
+    for d in drops:
+        ms = t - d["t"]
+        on = (ms >= 0) & (ms < FALL_MS)
+        x = np.full(len(t), d["x"])
+        if d["switch_at"] is not None:
+            k = np.clip((ms - d["switch_at"]) / SWITCH_SLIDE_MS, 0, 1)
+            x = d["x"] + (d["x2"] - d["x"]) * k
+        sx[on] = x[on]
+    return sx
 
 
 def _onset(g, u, start: float, direction: float) -> float | None:
@@ -84,6 +100,11 @@ def score_sword(challenge: Challenge, telemetry: list[TelemetryEvent]) -> dict[s
 
     t = np.array([e.t for e in frames], dtype=float)
     ux = np.array([float(e.data.get("ux", 0)) for e in frames])
+    # replay guard: the sword the player saw must be *this* seed's (see tilt_ball.py)
+    sx = np.array([float(e.data.get("sx", np.nan)) for e in frames])
+    match = float(np.mean(np.abs(sx - sword_track(t, drops)) < 0.05))
+    if match < SEED_MATCH_MIN:
+        return {"human_score": 0.0, "seed_match": match, "seed_mismatch": 1.0}
     # uniform grid → velocity that doesn't depend on the browser's frame timing
     g = np.arange(t[0], t[-1], GRID_MS)
     u = np.convolve(np.interp(g, t, ux), np.ones(5) / 5, mode="same")
