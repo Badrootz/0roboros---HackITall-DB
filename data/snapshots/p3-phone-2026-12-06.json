@@ -1,0 +1,101 @@
+{
+ "exported_at": "2026-12-06T03:07:29.694Z",
+ "note": "trust inputs of the demo phone when the p3-phone rounds were exported",
+ "backend": "https://oroboros.taila0b243.ts.net",
+ "device_id": "d_KQJGTHhYoXVM",
+ "phone": {
+  "location_today": {
+   "day": "2026-12-06",
+   "samples": 67,
+   "places": 1,
+   "regularity": 1,
+   "moving_minutes": 0,
+   "night_home": true,
+   "mocked_samples": 0,
+   "steps": 79
+  },
+  "steps_today": 79,
+  "bluetooth": {
+   "running": true,
+   "myId": "r_d2d3e8fdca9d6ff6",
+   "nearby": 1,
+   "metToday": 1,
+   "pending": 1,
+   "lastSentAt": 1796526167819,
+   "error": null,
+   "background": true
+  }
+ },
+ "server": {
+  "people_met": {
+   "met_24h": 1,
+   "met_7d": 2
+  },
+  "trust": {
+   "device_id": "d_KQJGTHhYoXVM",
+   "label": "Edy",
+   "trust": 79,
+   "decision": "allow",
+   "parts": {
+    "games": {
+     "value": 0.71,
+     "reason": "11 games, last verdict: unsure, recent avg 0.71"
+    },
+    "routine": {
+     "value": 0.85,
+     "reason": "7/7 days with data, regularity 0.68, home at night 6/7, ~6000 steps/day"
+    },
+    "people": {
+     "value": 0.83,
+     "reason": "met 2 people in person (both phones saw each other), avg peer trust 84; 67 one-sided contact(s) ignored"
+    },
+    "device": {
+     "value": 0.92,
+     "reason": "known for 40 days, 4 successful verifications"
+    },
+    "consistency": {
+     "value": 0.5,
+     "reason": "not enough data yet (neutral)"
+    },
+    "env": {
+     "value": 1,
+     "reason": "clean: no emulator/webdriver flags, no mocked GPS"
+    }
+   },
+   "sessions": [
+    {
+     "session_id": "s_PoLKjDNZH1OB",
+     "site": "lumen-bank",
+     "action": "transfer",
+     "status": "allowed",
+     "shown_as": "success",
+     "created_at": "2026-12-06T00:59:20.812373Z"
+    },
+    {
+     "session_id": "s_C8jXyp1pu9rS",
+     "site": "lumen-bank",
+     "action": "login",
+     "status": "allowed",
+     "shown_as": "success",
+     "created_at": "2026-12-04T13:00:00Z"
+    },
+    {
+     "session_id": "s_4rZKafLlMxtv",
+     "site": "lumen-bank",
+     "action": "transfer",
+     "status": "allowed",
+     "shown_as": "success",
+     "created_at": "2026-12-02T16:00:00Z"
+    },
+    {
+     "session_id": "s_Q7TcVFIVagrM",
+     "site": "lumen-bank",
+     "action": "transfer",
+     "status": "allowed",
+     "shown_as": "success",
+     "created_at": "2026-11-30T17:00:00Z"
+    }
+   ]
+  }
+ }
+}
