@@ -75,7 +75,7 @@ Decision = Literal["allow", "challenge", "step_up", "tarpit"]
 
 class ClaimResult(BaseModel):
     decision: Literal["allow", "challenge", "step_up"]  # never "tarpit" (a sure bot gets a decoy)
-    challenge_kind: Literal["tilt-ball", "sword", "rune"] | None = None
+    challenge_kind: Literal["tilt-ball", "sword", "rune", "light"] | None = None
 
 
 class LocationSummary(BaseModel):
@@ -108,7 +108,7 @@ class Onboarding(BaseModel):
     games_done: int  # capped at games_needed
     games_needed: int
     done: bool
-    next_kind: Literal["tilt-ball", "sword", "rune"] | None = None  # null once done
+    next_kind: Literal["tilt-ball", "sword", "rune"] | None = None  # null once done (tutorial: never light)
 
 
 class PeopleMet(BaseModel):

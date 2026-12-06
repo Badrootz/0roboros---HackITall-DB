@@ -19,13 +19,14 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-from tests import sim_sword, sim_tilt_ball, test_rune  # noqa: E402
+from tests import sim_sword, sim_tilt_ball, test_light, test_rune  # noqa: E402
 
 GREEN, RED, DIM, BOLD, RESET = "\033[92m", "\033[91m", "\033[2m", "\033[1m", "\033[0m"
 SIMS = {
     "tilt-ball": (sim_tilt_ball, "bot"),
     "sword": (sim_sword, "bot"),
     "rune": (test_rune, "linear"),
+    "light": (test_light, "signbot"),
 }
 
 p = argparse.ArgumentParser()

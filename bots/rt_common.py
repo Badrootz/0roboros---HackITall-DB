@@ -97,8 +97,11 @@ def sim_player(kind: str, seed: int, player: str = "human") -> list[dict]:
     from pathlib import Path
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-    from tests import sim_sword, sim_tilt_ball, test_rune
+    from tests import sim_sword, sim_tilt_ball, test_light, test_rune
 
+    if kind == "light":  # a face that reflects the screen + makes the signs / a sign bot
+        light = {"human": "face", "calm": "face"}.get(player, "signbot")
+        return [e.model_dump() for e in test_light.simulate(seed, light, rng_seed=seed)]
     sim = {"tilt-ball": sim_tilt_ball, "sword": sim_sword, "rune": test_rune}[kind]
     return [e.model_dump() for e in sim.simulate(seed, player, rng_seed=seed)]
 

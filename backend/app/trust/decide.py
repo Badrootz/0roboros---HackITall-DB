@@ -28,10 +28,28 @@ def band(score: int) -> str:
     return "tarpit"
 
 
+TUTORIAL_KINDS = ("tilt-ball", "sword", "rune")
+DEFAULT_KINDS = "tilt-ball,sword,rune,light"
+SAFE_KINDS = ["tilt-ball", "sword"]
+
+
+def rotation() -> list[str]:
+    """Games handed out after the tutorial, from env OROBOROS_KINDS (comma list, read on every
+    call). Only kinds with a scorer; unknown names ignored; nothing left → the two safe games.
+    Demo safety: OROBOROS_KINDS=tilt-ball,sword make share."""
+    names = os.environ.get("OROBOROS_KINDS", DEFAULT_KINDS).split(",")
+    kinds = list(dict.fromkeys(k.strip() for k in names if k.strip() in SCORERS))
+    return kinds or SAFE_KINDS
+
+
 def next_kind(db: Session, device: Device) -> str:
-    """Rotate games (tutorial: tilt-ball, sword, rune) so one script does not fit all."""
-    kinds = [k for k in ("tilt-ball", "sword", "rune") if k in SCORERS]
-    return kinds[games_played(db, device) % len(kinds)]
+    """Rotate games so one script does not fit all. The 3-game tutorial is always tilt-ball →
+    sword → rune (the app has intro texts for those); after it, the OROBOROS_KINDS rotation."""
+    played = games_played(db, device)
+    if played < ONBOARDING_GAMES:
+        return TUTORIAL_KINDS[played % len(TUTORIAL_KINDS)]
+    kinds = rotation()
+    return kinds[played % len(kinds)]
 
 
 BIG_AMOUNT = 1000
