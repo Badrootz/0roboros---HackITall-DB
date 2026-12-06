@@ -540,8 +540,16 @@ export function SaveRecording({ draft }: { draft: RecordingDraft }) {
   )
 }
 
-export function Result({ verdict }: { verdict: Verdict }) {
-  const [title, line, color] = VERDICT[verdict.verdict]
+/** `lines` lets a game explain the verdict in its own words (default: the reaction-time wording). */
+export function Result({
+  verdict,
+  lines,
+}: {
+  verdict: Verdict
+  lines?: Partial<Record<Verdict['verdict'], string>>
+}) {
+  const [title, defaultLine, color] = VERDICT[verdict.verdict]
+  const line = lines?.[verdict.verdict] ?? defaultLine
   return (
     <div className="w-full max-w-xs rounded-2xl bg-black/5 p-5 dark:bg-white/10">
       <div className="flex items-baseline justify-between">

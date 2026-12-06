@@ -13,7 +13,6 @@ import { Result, SaveRecording } from '../tilt-ball/TiltBall'
 import {
   colorAt,
   commands,
-  COMMAND_STARTS,
   DUR,
   HOLD_FRAMES,
   MIN_SCORE,
@@ -32,6 +31,12 @@ export type LightPlayer = 'hand' | 'pointer' | 'bot' | 'sneaky'
 type Phase = 'loading' | 'aim' | 'playing' | 'scoring' | 'done' | 'error'
 
 const FACE_FRAMES_TO_START = 8
+
+const WHY = {
+  human: 'Your face lit up with our colours and you made the signs — a real person, right here.',
+  bot: "The face didn't light up with our colours (or no signs) — a photo, a recording or a fake camera.",
+  unsure: 'Only part of it was clear — a real system would ask once more.',
+}
 
 const HINT: Record<LightPlayer, string> = {
   hand: 'Face in the camera, then show each hand sign as it appears (next to your face, not over it). The screen changes colour for 12 seconds (at most twice a second).',
@@ -81,9 +86,7 @@ export default function Light({ player, onExit, session, quiet, onFinished, onEr
   const glowRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<Phase>('loading')
-  const [left, setLeft] = useState(DUR / 1000)
-  const [cmd, setCmd] = useState<Command | null>(null)
-  const [done, setDone] = useState<boolean[]>([])
+  const hudRef = useRef<HTMLCanvasElement>(null)
   const [verdict, setVerdict] = useState<Verdict | null>(null)
   const [draft, setDraft] = useState<RecordingDraft | null>(null)
   const [error, setError] = useState('')
@@ -105,6 +108,143 @@ export default function Light({ player, onExit, session, quiet, onFinished, onEr
     }).getContext('2d', { willReadFrequently: true })!
     const setGlow = (c: [number, number, number] | null) =>
       (glow.style.background = c ? `rgb(${c.join(',')})` : 'transparent')
+
+    // ---- the round HUD in the middle (canvas: the sign asked for isn't put in the DOM) ----
+    const hud = hudRef.current!
+    const hctx = hud.getContext('2d')!
+    const HW = 280
+    const HH = 330
+    const hdpr = window.devicePixelRatio || 1
+    hud.width = HW * hdpr
+    hud.height = HH * hdpr
+    hud.style.width = `${HW}px`
+    hud.style.height = `${HH}px`
+    hctx.setTransform(hdpr, 0, 0, hdpr, 0, 0)
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches
+    const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'
+    const CX = HW / 2
+    const CY = 140
+    const R = 118
+
+    function text(s: string, x: number, y: number, font: string, color: string) {
+      hctx.font = font
+      hctx.fillStyle = color
+      hctx.textAlign = 'center'
+      hctx.textBaseline = 'middle'
+      hctx.fillText(s, x, y)
+    }
+
+    function drawIdle(now: number, faceSeen: boolean) {
+      hctx.clearRect(0, 0, HW, HH)
+      const pulse = 0.5 + 0.5 * Math.sin(now / 450)
+      hctx.save()
+      hctx.shadowColor = 'rgba(250,204,21,0.7)'
+      hctx.shadowBlur = 20 + 20 * pulse
+      hctx.fillStyle = `rgba(250,204,21,${0.1 + 0.08 * pulse})`
+      hctx.beginPath()
+      hctx.arc(CX, CY, R, 0, Math.PI * 2)
+      hctx.fill()
+      hctx.restore()
+      hctx.strokeStyle = 'rgba(250,204,21,0.7)'
+      hctx.lineWidth = 2
+      hctx.beginPath()
+      hctx.arc(CX, CY, R, 0, Math.PI * 2)
+      hctx.stroke()
+      text('💡', CX, CY - 14, `84px ${EMOJI}`, '#000')
+      text(
+        faceSeen ? 'Hold still…' : 'Show your face',
+        CX,
+        CY + 62,
+        '600 18px -apple-system, system-ui, sans-serif',
+        dark ? '#f5f5f7' : '#1d1d1f',
+      )
+    }
+
+    function drawPlaying(t: number, cmds: Command[], idx: number, ok: boolean[], doneAt: number[]) {
+      hctx.clearRect(0, 0, HW, HH)
+      hctx.fillStyle = 'rgba(0,0,0,0.32)'
+      hctx.beginPath()
+      hctx.arc(CX, CY, R, 0, Math.PI * 2)
+      hctx.fill()
+      hctx.strokeStyle = 'rgba(255,255,255,0.35)'
+      hctx.lineWidth = 2
+      hctx.stroke()
+      const white = '#ffffff'
+      const font = (px: number, w = 600) => `${w} ${px}px -apple-system, system-ui, sans-serif`
+      text(
+        `${Math.max(0, Math.ceil((DUR - t) / 1000))}s`,
+        CX,
+        CY - R + 24,
+        font(14),
+        'rgba(255,255,255,0.85)',
+      )
+
+      const c = idx >= 0 ? cmds[idx] : null
+      if (c) {
+        // time left for this sign
+        const frac = Math.min(1, (t - c.start) / (c.end - c.start))
+        hctx.lineCap = 'round'
+        hctx.lineWidth = 7
+        hctx.strokeStyle = 'rgba(255,255,255,0.15)'
+        hctx.beginPath()
+        hctx.arc(CX, CY, R - 12, 0, Math.PI * 2)
+        hctx.stroke()
+        hctx.strokeStyle = ok[idx] ? '#22c55e' : white
+        hctx.beginPath()
+        hctx.arc(CX, CY, R - 12, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2)
+        hctx.stroke()
+        if (ok[idx]) {
+          const pop = 1 + 0.35 * Math.max(0, 1 - (t - doneAt[idx]) / 250)
+          hctx.fillStyle = '#22c55e'
+          hctx.beginPath()
+          hctx.arc(CX, CY - 8, 46 * pop, 0, Math.PI * 2)
+          hctx.fill()
+          text('✓', CX, CY - 6, font(56 * pop, 800), white)
+          text('Got it!', CX, CY + 64, font(20, 700), white)
+        } else {
+          text(c.icon, CX, CY - 10, `92px ${EMOJI}`, '#000')
+          text(c.label, CX, CY + 64, font(20, 700), white)
+        }
+      } else {
+        text('👀', CX, CY - 10, `76px ${EMOJI}`, '#000')
+        text(t < cmds[0].start ? 'Get ready…' : 'Keep looking', CX, CY + 60, font(18), white)
+      }
+
+      // the three signs: done / missed / now / still hidden
+      cmds.forEach((cm, i) => {
+        const x = CX + (i - 1) * 58
+        const y = 302
+        const past = t >= cm.end
+        hctx.lineWidth = 3
+        if (ok[i]) {
+          hctx.fillStyle = '#22c55e'
+          hctx.beginPath()
+          hctx.arc(x, y, 20, 0, Math.PI * 2)
+          hctx.fill()
+          text('✓', x, y + 1, font(20, 800), white)
+        } else if (past) {
+          hctx.fillStyle = '#ef4444'
+          hctx.beginPath()
+          hctx.arc(x, y, 20, 0, Math.PI * 2)
+          hctx.fill()
+          text('✕', x, y + 1, font(18, 800), white)
+        } else if (i === idx) {
+          hctx.fillStyle = 'rgba(0,0,0,0.35)'
+          hctx.strokeStyle = white
+          hctx.beginPath()
+          hctx.arc(x, y, 20, 0, Math.PI * 2)
+          hctx.fill()
+          hctx.stroke()
+          text(cm.icon, x, y + 1, `20px ${EMOJI}`, '#000')
+        } else {
+          hctx.fillStyle = 'rgba(0,0,0,0.25)'
+          hctx.beginPath()
+          hctx.arc(x, y, 20, 0, Math.PI * 2)
+          hctx.fill()
+          text('?', x, y + 1, font(18, 700), 'rgba(255,255,255,0.8)')
+        }
+      })
+    }
 
     function fail(message: string) {
       setGlow(null)
@@ -130,6 +270,7 @@ export default function Light({ player, onExit, session, quiet, onFinished, onEr
       let mode: 'aim' | 'playing' = 'aim'
       // on-screen feedback only (the server re-checks from the telemetry)
       const ok = cmds.map(() => false)
+      const doneAt = cmds.map(() => 0)
       let idx = -1
       let armed = false
       let hold = 0
@@ -154,6 +295,7 @@ export default function Light({ player, onExit, session, quiet, onFinished, onEr
 
         if (mode === 'aim') {
           if (fresh) seen = skin ? seen + 1 : 0
+          drawIdle(now, seen > 0)
           if (seen >= FACE_FRAMES_TO_START) {
             mode = 'playing'
             t0 = now
@@ -172,7 +314,6 @@ export default function Light({ player, onExit, session, quiet, onFinished, onEr
           idx = k
           armed = false
           hold = 0
-          setCmd(k >= 0 ? cmds[k] : null)
         }
         if (fresh) {
           if (skin) {
@@ -191,19 +332,19 @@ export default function Light({ player, onExit, session, quiet, onFinished, onEr
             else if (match) {
               if (++hold >= HOLD_FRAMES) {
                 ok[idx] = true
-                setDone([...ok])
+                doneAt[idx] = t
               }
             } else hold = 0
           }
         }
-        setLeft(Math.max(0, Math.ceil((DUR - t) / 1000)))
+        drawPlaying(t, cmds, idx, ok, doneAt)
         if (t < DUR) {
           raf = requestAnimationFrame(frame)
           return
         }
 
         setGlow(null)
-        setCmd(null)
+        hctx.clearRect(0, 0, HW, HH)
         tracker?.stop()
         setPhase('scoring')
         const events = rec.events()
@@ -254,43 +395,34 @@ export default function Light({ player, onExit, session, quiet, onFinished, onEr
   function again() {
     setVerdict(null)
     setDraft(null)
-    setDone([])
-    setCmd(null)
-    setLeft(DUR / 1000)
     setPhase('loading')
     setRun((r) => r + 1)
   }
 
   const playing = phase === 'playing'
-  const cmdIdx = cmd ? COMMAND_STARTS.indexOf(cmd.start) : -1
-  const cmdDone = cmdIdx >= 0 && done[cmdIdx]
+  const intro = phase === 'loading' || phase === 'aim'
   return (
     <>
       {/* the whole screen is the light source */}
       <div ref={glowRef} className="pointer-events-none fixed inset-0" />
       <div className="relative flex w-full max-w-md flex-col items-center gap-5">
-        <div
-          className={`flex h-60 w-60 flex-col items-center justify-center rounded-full text-center ${playing ? 'bg-black/30 text-white' : 'bg-black/5 dark:bg-white/10'}`}
-        >
-          {playing && cmd ? (
-            <>
-              <span className="text-7xl">{cmdDone ? '✓' : cmd.icon}</span>
-              <span className="mt-2 text-xl font-semibold">{cmdDone ? 'Got it' : cmd.label}</span>
-            </>
-          ) : (
-            <>
-              <span className="text-6xl">{playing ? '👀' : '💡'}</span>
-              <span className="mt-2 text-lg font-semibold">
-                {playing ? 'Look at the screen' : 'Light check'}
-              </span>
-            </>
-          )}
-          {playing && (
-            <span className="mt-1 text-sm opacity-80">
-              {[0, 1, 2].map((i) => (done[i] ? '●' : '○')).join(' ')} · {left}s
-            </span>
-          )}
-        </div>
+        {intro && (
+          <div className="w-full max-w-xs rounded-2xl bg-black/5 p-4 text-sm dark:bg-white/10">
+            <p className="font-semibold">Light check — about 15 seconds</p>
+            <ol className="mt-2 space-y-1.5 opacity-80">
+              <li>🙂 Face in the camera, screen brightness up</li>
+              <li>🌈 The screen changes colour (at most twice a second)</li>
+              <li>✌️ Show each hand sign that appears, next to your face</li>
+            </ol>
+            <p className="mt-2 text-xs opacity-60">
+              Skip this if flashing colours bother you. Video never leaves your device.
+            </p>
+          </div>
+        )}
+        <canvas
+          ref={hudRef}
+          className={phase === 'done' || phase === 'scoring' || phase === 'error' ? 'hidden' : ''}
+        />
 
         {phase !== 'done' && (
           <div className="flex items-center gap-3">
@@ -303,7 +435,7 @@ export default function Light({ player, onExit, session, quiet, onFinished, onEr
               />
             )}
             <p
-              className={`max-w-xs text-sm ${playing ? 'font-medium text-black/80' : 'opacity-70'} ${player === 'hand' ? 'text-left' : 'text-center'}`}
+              className={`max-w-xs text-sm ${playing ? 'rounded-full bg-black/30 px-3 py-1 font-medium text-white' : 'opacity-70'} ${player === 'hand' ? 'text-left' : 'text-center'}`}
             >
               {phase === 'scoring'
                 ? 'Checking…'
@@ -312,13 +444,15 @@ export default function Light({ player, onExit, session, quiet, onFinished, onEr
                   : phase === 'loading' && player === 'hand'
                     ? status || 'Starting…'
                     : phase === 'aim' && player === 'hand'
-                      ? 'Show your face to the camera — it starts by itself.'
-                      : HINT[player]}
+                      ? 'It starts by itself once it sees your face.'
+                      : playing && player === 'hand'
+                        ? 'Look at the screen'
+                        : HINT[player]}
             </p>
           </div>
         )}
 
-        {verdict && <Result verdict={verdict} />}
+        {verdict && <Result verdict={verdict} lines={WHY} />}
         {draft && <SaveRecording draft={draft} />}
 
         {!inApp && (phase === 'done' || phase === 'error') && (
