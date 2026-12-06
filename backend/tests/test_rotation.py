@@ -8,7 +8,7 @@ from sqlmodel import Session
 from app.db import Device, GameResult, VerifySession, engine
 from app.main import app
 from app.trust.decide import next_kind, rotation
-from tests import test_light
+from tests import sim_zone, test_light
 
 client = TestClient(app)
 
@@ -25,7 +25,7 @@ def _phone(games: int) -> tuple[str, dict]:
 
 def test_default_rotation_has_every_game_with_a_scorer(monkeypatch):
     monkeypatch.delenv("OROBOROS_KINDS", raising=False)
-    assert rotation() == ["tilt-ball", "sword", "rune", "light"]
+    assert rotation() == ["tilt-ball", "sword", "rune", "light", "zone"]
 
 
 @pytest.mark.parametrize(
@@ -54,9 +54,31 @@ def test_tutorial_ignores_oroboros_kinds_then_the_rotation_takes_over(monkeypatc
     assert client.get("/api/devices/me/onboarding", headers=auth).json()["next_kind"] == "sword"
 
 
+def _session_game(games: int, kind: str, events) -> str:
+    _, auth = _phone(games)
+    sid = client.post("/api/sessions", json={"site": "lumen-bank", "action": "transfer", "amount": 500}).json()[
+        "session_id"
+    ]
+    claim = client.post(f"/api/sessions/{sid}/claim", headers=auth).json()
+    assert claim == {"decision": "challenge", "challenge_kind": kind}
+    c = client.get(f"/api/challenge?session={sid}", headers=auth).json()
+    assert c["kind"] == kind
+    body = {"challenge_id": c["id"], "session_id": sid, "telemetry": [e.model_dump() for e in events(c["seed"])]}
+    assert client.post("/api/verify", json=body, headers=auth).json() == {"ok": True}
+    with Session(engine) as db:
+        return db.get(VerifySession, sid).status
+
+
+def test_a_session_hands_out_find_the_zone_and_verifies_it(monkeypatch):
+    monkeypatch.delenv("OROBOROS_KINDS", raising=False)
+    # tutorial done + 1 game; 4 % 5 → the 5th game of the default rotation = zone
+    assert _session_game(4, "zone", lambda seed: sim_zone.simulate(seed, "human", rng_seed=2)) == "allowed"
+    assert _session_game(4, "zone", lambda seed: sim_zone.simulate(seed, "bot")) == "tarpit"
+
+
 def test_a_session_hands_out_the_light_check_and_verifies_it(monkeypatch):
     monkeypatch.delenv("OROBOROS_KINDS", raising=False)
-    _, auth = _phone(3)  # tutorial done; 3 % 4 → the 4th game of the rotation = light
+    _, auth = _phone(3)  # tutorial done; 3 % 5 → the 4th game of the rotation = light
     sid = client.post("/api/sessions", json={"site": "lumen-bank", "action": "transfer", "amount": 500}).json()[
         "session_id"
     ]

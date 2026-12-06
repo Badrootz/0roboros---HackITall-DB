@@ -9,8 +9,9 @@ const KIND_TEXT: Record<ChallengeKind, string> = {
   'tilt-ball': 'Guide a ball with your hand in front of the camera.',
   sword: 'Swipe through targets with your hand in front of the camera.',
   rune: 'Raise your index finger and trace the glowing rune in the air.',
-  // never in the tutorial (backend: tilt-ball → sword → rune); here only so the Record type is complete
+  // light, zone: never in the tutorial (backend: tilt-ball → sword → rune); here only so the Record type is complete
   light: 'Look at the screen while it changes colour and make the hand signs it asks for.',
+  zone: 'Keep the ball inside the patch of moving dots with your hand.',
 }
 
 export default function Tutorial({

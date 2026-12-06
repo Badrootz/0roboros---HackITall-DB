@@ -11,7 +11,7 @@ from app.auth import hash_token
 from app.db import BleContactRow, Device, GameResult, RotatingIdRow, engine, now
 from app.main import app
 from app.models import Verdict
-from app.trust.decide import decide
+from app.trust.decide import decide, rotation
 from app.trust.engine import NO_CONTACTS_VALUE, trust_for
 from scripts.seed_demo import human_week
 from tests.test_flow import new_session, real_status, register, status, telemetry
@@ -148,7 +148,7 @@ def test_one_shaky_bot_verdict_means_play_again_not_tarpit():
         d = _trusted(db)
         _game(db, d, "bot", 0.25, minutes_ago=1)
         decision, kind = decide(db, d)
-        assert decision == "step_up" and kind in ("tilt-ball", "sword", "rune")
+        assert decision == "step_up" and kind in rotation()
         assert "penalties" not in trust_for(db, d)[1]["env"][1]
 
 

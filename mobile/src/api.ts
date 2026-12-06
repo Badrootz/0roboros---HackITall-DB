@@ -36,7 +36,7 @@ export type PeopleMet = {
 export type ShownAs = 'pending' | 'success' | 'denied'
 /** Never 'tarpit'. allow → biometric confirm · challenge → game · step_up → game + biometric. */
 export type ClaimDecision = 'allow' | 'challenge' | 'step_up'
-export type ChallengeKind = 'tilt-ball' | 'sword' | 'rune' | 'light'
+export type ChallengeKind = 'tilt-ball' | 'sword' | 'rune' | 'light' | 'zone'
 export type ClaimResponse = { decision: ClaimDecision; challenge_kind: ChallengeKind | null }
 
 // ---- Signals (summaries only, never raw coordinates) ----

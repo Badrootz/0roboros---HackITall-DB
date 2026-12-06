@@ -29,7 +29,7 @@ def band(score: int) -> str:
 
 
 TUTORIAL_KINDS = ("tilt-ball", "sword", "rune")
-DEFAULT_KINDS = "tilt-ball,sword,rune,light"
+DEFAULT_KINDS = "tilt-ball,sword,rune,light,zone"
 SAFE_KINDS = ["tilt-ball", "sword"]
 
 

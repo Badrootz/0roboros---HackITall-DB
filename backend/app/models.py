@@ -75,7 +75,7 @@ Decision = Literal["allow", "challenge", "step_up", "tarpit"]
 
 class ClaimResult(BaseModel):
     decision: Literal["allow", "challenge", "step_up"]  # never "tarpit" (a sure bot gets a decoy)
-    challenge_kind: Literal["tilt-ball", "sword", "rune", "light"] | None = None
+    challenge_kind: Literal["tilt-ball", "sword", "rune", "light", "zone"] | None = None
 
 
 class LocationSummary(BaseModel):

@@ -35,7 +35,7 @@ export type NewSessionRequest = { site: string; action: string; amount?: number 
 export type NewSession = { session_id: string; qr_url: string; expires_at: string }
 /** Public session state: only what the page may show (no real status — that's server-side siteverify). */
 export type SessionState = { shown_as: ShownAs }
-export type ClaimResult = { decision: ClaimDecision; challenge_kind: 'tilt-ball' | 'sword' | 'rune' | 'light' | null }
+export type ClaimResult = { decision: ClaimDecision; challenge_kind: 'tilt-ball' | 'sword' | 'rune' | 'light' | 'zone' | null }
 /** POST /api/verify in session mode answers only this (no verdict / score / signals). */
 export type SessionVerifyAck = { ok: true }
 
