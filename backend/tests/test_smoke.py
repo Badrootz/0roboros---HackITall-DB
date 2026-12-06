@@ -10,7 +10,7 @@ def test_health():
 
 
 def test_challenge_roundtrip_is_one_shot():
-    c = client.get("/api/challenge?kind=baseline").json()
+    c = client.get("/api/challenge?kind=tilt-ball").json()
     telemetry = [
         {"t": i * 16 + (i % 3) * 5, "type": "pointer", "data": {"x": i}} for i in range(30)
     ]

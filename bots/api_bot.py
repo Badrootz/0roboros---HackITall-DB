@@ -9,7 +9,7 @@ import sys
 import httpx
 
 base = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
-kind = sys.argv[2] if len(sys.argv) > 2 else "baseline"
+kind = sys.argv[2] if len(sys.argv) > 2 else "tilt-ball"
 
 c = httpx.get(f"{base}/api/challenge", params={"kind": kind}).json()
 telemetry = [

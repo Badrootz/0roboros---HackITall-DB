@@ -5,7 +5,7 @@ from .. import store
 from ..auth import optional_device
 from ..db import Device, GameResult, VerifySession, get_db
 from ..models import Ack, Challenge, Verdict, VerifyRequest
-from ..scoring import score
+from ..scoring import SCORERS, score
 from ..timing import even_timing
 from ..trust.engine import sure_bot
 from .sessions import finish, load_session
@@ -34,12 +34,20 @@ def new_challenge(
     db: Session = Depends(get_db),
 ) -> Challenge:
     if session is None:
-        return store.create(kind or "baseline")
+        # only real games: a placeholder scorer (baseline) or an unknown kind was a free "human"
+        # (docs/RED-TEAM.md, attack 1)
+        if kind is not None and kind not in SCORERS:
+            raise HTTPException(400, f"unknown game kind; one of {sorted(SCORERS)}")
+        return store.create(kind or "tilt-ball")
     s = load_session(db, session)
     require_claimer(device, s)
     if s.status != "claimed":
         raise HTTPException(409, f"session is {s.status}, not waiting for a game")
-    return store.create(kind or s.challenge_kind or "tilt-ball", session_id=s.id)
+    # the SERVER picked this session's game at claim; the client can't swap it for an easier one
+    game = s.challenge_kind or "tilt-ball"
+    if kind is not None and kind != game:
+        raise HTTPException(400, f"this session's game is {game}")
+    return store.create(game, session_id=s.id)
 
 
 @router.post("/verify", response_model=Verdict | Ack)
@@ -59,8 +67,9 @@ def verify(
 
 def _check_and_score(req: VerifyRequest, device: Device | None, db: Session) -> Verdict:
     linked = store.session_of(req.challenge_id)
-    if req.session_id and linked and req.session_id != linked:
-        raise HTTPException(400, "challenge was issued for another session")
+    if req.session_id and req.session_id != linked:
+        # a session only counts a game fetched for it (GET /api/challenge?session=…)
+        raise HTTPException(400, "challenge was not issued for this session")
     session_id = req.session_id or linked
 
     sess = None

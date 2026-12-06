@@ -244,3 +244,30 @@ def test_third_game_is_rune_in_a_session():
     assert c["kind"] == "rune"
     body = {"challenge_id": c["id"], "session_id": sid, "telemetry": []}
     assert client.post("/api/verify", json=body, headers=auth).json() == {"ok": True}
+
+
+def test_session_game_kind_is_the_servers():
+    """Red team 1 (docs/RED-TEAM.md): a bot can't swap the session's game for an easy scorer."""
+    _, auth = register("kind swapper")
+    sid = new_session()
+    kind = client.post(f"/api/sessions/{sid}/claim", headers=auth).json()["challenge_kind"]
+    for other in ("baseline", "anything", "sword" if kind != "sword" else "rune"):
+        r = client.get(f"/api/challenge?session={sid}&kind={other}", headers=auth)
+        assert r.status_code == 400
+    assert client.get(f"/api/challenge?session={sid}&kind={kind}", headers=auth).json()["kind"] == kind
+
+
+def test_session_counts_only_its_own_challenge():
+    _, auth = register("foreign challenge")
+    sid = new_session()
+    client.post(f"/api/sessions/{sid}/claim", headers=auth)
+    c = client.get("/api/challenge?kind=tilt-ball").json()  # fetched without the session
+    body = {"challenge_id": c["id"], "session_id": sid, "telemetry": telemetry(c["seed"], "human")}
+    assert client.post("/api/verify", json=body, headers=auth).status_code == 400
+    assert real_status(sid) == "claimed"
+
+
+def test_only_real_game_kinds():
+    for kind in ("baseline", "anything"):
+        assert client.get(f"/api/challenge?kind={kind}").status_code == 400
+    assert client.get("/api/challenge").json()["kind"] == "tilt-ball"
