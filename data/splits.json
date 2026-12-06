@@ -1,0 +1,77 @@
+{
+  "rule": "phone rounds only (data/recordings/p3-phone; laptop rounds are not the target platform): per game, file names sorted; index % 3 == 2 -> holdout, else calibration",
+  "calibration": {
+    "light": [
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-56-02.json",
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-56-17.json",
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-56-47.json",
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-57-02.json",
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-57-33.json",
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-57-48.json",
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-58-29.json",
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T03-03-16.json"
+    ],
+    "rune": [
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T02-58-47.json",
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T02-59-02.json",
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T02-59-30.json",
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T02-59-40.json",
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T03-00-03.json",
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T03-00-18.json",
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T03-02-22.json",
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T03-02-37.json"
+    ],
+    "sword": [
+      "recordings/p3-phone/oroboros-sword-p3-phone-hand-2026-12-06T02-46-22.json",
+      "recordings/p3-phone/oroboros-sword-p3-phone-hand-2026-12-06T02-47-02.json",
+      "recordings/p3-phone/oroboros-sword-p3-phone-hand-2026-12-06T02-47-54.json",
+      "recordings/p3-phone/oroboros-sword-p3-phone-hand-2026-12-06T03-02-06.json",
+      "recordings/p3-phone/oroboros-sword-p3-phone-hand-2026-12-06T03-07-24.json"
+    ],
+    "tilt-ball": [
+      "recordings/p3-phone/oroboros-tilt-ball-p3-phone-hand-2026-12-06T02-48-36.json",
+      "recordings/p3-phone/oroboros-tilt-ball-p3-phone-hand-2026-12-06T02-49-08.json",
+      "recordings/p3-phone/oroboros-tilt-ball-p3-phone-hand-2026-12-06T02-50-13.json",
+      "recordings/p3-phone/oroboros-tilt-ball-p3-phone-hand-2026-12-06T02-50-51.json",
+      "recordings/p3-phone/oroboros-tilt-ball-p3-phone-hand-2026-12-06T03-04-14.json"
+    ],
+    "zone": [
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-51-53.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-52-14.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-52-54.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-53-13.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-53-53.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-54-20.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-55-21.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T03-00-42.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T03-03-40.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T03-05-10.json"
+    ]
+  },
+  "holdout": {
+    "light": [
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-56-32.json",
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-57-17.json",
+      "recordings/p3-phone/oroboros-light-p3-phone-hand-2026-12-06T02-58-03.json"
+    ],
+    "rune": [
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T02-59-16.json",
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T02-59-53.json",
+      "recordings/p3-phone/oroboros-rune-p3-phone-hand-2026-12-06T03-00-58.json"
+    ],
+    "sword": [
+      "recordings/p3-phone/oroboros-sword-p3-phone-hand-2026-12-06T02-47-27.json",
+      "recordings/p3-phone/oroboros-sword-p3-phone-hand-2026-12-06T03-04-44.json"
+    ],
+    "tilt-ball": [
+      "recordings/p3-phone/oroboros-tilt-ball-p3-phone-hand-2026-12-06T02-49-41.json",
+      "recordings/p3-phone/oroboros-tilt-ball-p3-phone-hand-2026-12-06T03-01-38.json"
+    ],
+    "zone": [
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-52-35.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-53-32.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T02-54-39.json",
+      "recordings/p3-phone/oroboros-zone-p3-phone-hand-2026-12-06T03-02-58.json"
+    ]
+  }
+}
