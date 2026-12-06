@@ -5,7 +5,7 @@ MODEL := frontend/public/models/hand_landmarker.task
 MODEL_URL := https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 DEPS := $(VENV)/.installed frontend/node_modules/.installed $(MODEL)
 
-.PHONY: setup dev backend frontend test demo share tunnel bot stage-bot clean mobile android reset-demo demo-degrade
+.PHONY: setup dev backend frontend test demo share tunnel bot stage-bot clean mobile android reset-demo demo-degrade demo-restore
 
 # First `make dev` installs everything automatically; later runs skip it.
 setup: $(DEPS)
@@ -41,8 +41,11 @@ test: $(DEPS)
 reset-demo: $(VENV)/.installed   ## clean /judge: backup + wipe the DB, seed demo data. DEVICE=d_xxx keeps the demo phone (stays logged in) as "Ana"
 	cd backend && .venv/bin/python -m scripts.seed_demo --reset $(if $(DEVICE),--device $(DEVICE))
 
-demo-degrade: $(VENV)/.installed   ## demo: DEVICE=d_xxx gets mocked GPS today (one real risk signal) -> Edy allow becomes step_up. Undo: make reset-demo DEVICE=d_xxx
+demo-degrade: $(VENV)/.installed   ## demo: DEVICE=d_xxx gets mocked GPS today (one real risk signal) -> Edy allow becomes step_up. Undo: make demo-restore DEVICE=d_xxx
 	$(if $(DEVICE),,$(error DEVICE=d_xxx is required))cd backend && .venv/bin/python -m scripts.demo_degrade --device $(DEVICE)
+
+demo-restore: $(VENV)/.installed   ## undo demo-degrade: DEVICE=d_xxx back to no mocked GPS (only that device, nothing else changes)
+	$(if $(DEVICE),,$(error DEVICE=d_xxx is required))cd backend && .venv/bin/python -m scripts.demo_degrade --device $(DEVICE) --restore
 
 demo: $(DEPS)     ## build frontend, serve everything from :8000 (one URL)
 	cd frontend && npm run build
