@@ -42,3 +42,6 @@ yarn-error.*
 
 # build output of local native modules
 modules/*/android/build/
+
+# demo games logs (hand landmarks, routine) - never commit
+demo-logs/

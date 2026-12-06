@@ -6,6 +6,8 @@ import { ActivityIndicator, Image, Text } from 'react-native'
 import { api, onboardingUrl, playUrl, type ClaimResponse, type DeviceCredentials, type PlayMessage } from './src/api'
 import { stopBle } from './src/ble'
 import { forgetDevice, loadDevice } from './src/device'
+import { addRound } from './src/demoLog'
+import Games, { demoUrl } from './src/screens/Games'
 import Home from './src/screens/Home'
 import Onboarding from './src/screens/Onboarding'
 import Play from './src/screens/Play'
@@ -19,6 +21,8 @@ type View_ =
   | { name: 'tutorial' }
   | { name: 'home' }
   | { name: 'scan' }
+  | { name: 'games' }
+  | { name: 'demo'; uri: string }
   | { name: 'play'; uri: string; tutorial: boolean }
   | { name: 'result'; ok: boolean; text: string }
 
@@ -89,6 +93,7 @@ export default function App() {
       screen = (
         <Home
           onScan={() => setView({ name: 'scan' })}
+          onGames={() => setView({ name: 'games' })}
           onForget={() => {
             stopBle() // the background service holds the old token
             forgetDevice().then(() => {
@@ -96,6 +101,22 @@ export default function App() {
               setView({ name: 'onboarding' })
             })
           }}
+        />
+      )
+      break
+    case 'games':
+      screen = <Games onPlay={(g) => setView({ name: 'demo', uri: demoUrl(g) })} onBack={home} />
+      break
+    case 'demo':
+      // no token: demo rounds never count for this phone (see Games.tsx)
+      screen = (
+        <Play
+          uri={view.uri}
+          token=""
+          onDone={() => setView({ name: 'games' })}
+          onCancel={() => setView({ name: 'games' })}
+          showCancel={false}
+          onLog={addRound}
         />
       )
       break

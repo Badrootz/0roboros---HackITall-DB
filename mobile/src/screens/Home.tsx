@@ -8,7 +8,15 @@ import { loadDevice } from '../device'
 import { isTracking, requestStepPermission, startTracking, todaySteps, todaySummary } from '../location'
 import { Brand, Button, Card, colors, Row, Screen } from '../ui'
 
-export default function Home({ onScan, onForget }: { onScan: () => void; onForget: () => void }) {
+export default function Home({
+  onScan,
+  onGames,
+  onForget,
+}: {
+  onScan: () => void
+  onGames: () => void
+  onForget: () => void
+}) {
   const [backend, setBackend] = useState('checking…')
   const [tracking, setTracking] = useState<boolean | null>(null)
   const [today, setToday] = useState<LocationDaySummary | null>(null)
@@ -49,6 +57,7 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
       <Brand sub="This phone is registered. Scan the code a site shows you to verify." />
 
       <Button title="Scan verification code" onPress={onScan} />
+      <Button title="Demo: play our games" kind="secondary" onPress={onGames} />
 
       <Card title="Your routine">
         <Row
@@ -130,6 +139,10 @@ export default function Home({ onScan, onForget }: { onScan: () => void; onForge
           )
         }
       />
+      {/* required by the logo's free license (Freepik / Magnific, "ouroboros symbol illustration" #37368357) */}
+      <Text style={{ color: colors.muted, fontSize: 11, textAlign: 'center' }}>
+        Logo: ouroboros designed by Freepik - Magnific.com
+      </Text>
     </Screen>
   )
 }
