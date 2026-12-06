@@ -39,3 +39,7 @@ mobile/android/
 
 # backend sqlite
 backend/data/
+
+# our dataset (tags only, hand points, no video) — committed on purpose
+!data/recordings/
+!data/recordings/**
