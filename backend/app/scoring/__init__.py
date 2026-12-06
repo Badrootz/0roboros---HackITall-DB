@@ -12,6 +12,7 @@ from .light import score_light
 from .rune import score_rune
 from .sword import score_sword
 from .tilt_ball import score_tilt_ball
+from .zone import score_zone
 
 Scorer = Callable[[Challenge, list[TelemetryEvent]], dict[str, float]]
 
@@ -20,6 +21,7 @@ SCORERS: dict[str, Scorer] = {
     "sword": score_sword,
     "rune": score_rune,
     "light": score_light,
+    "zone": score_zone,
 }
 
 

@@ -32,7 +32,7 @@ def test_default_rotation_has_every_game_with_a_scorer(monkeypatch):
     ("env", "expected"),
     [
         ("tilt-ball,sword", ["tilt-ball", "sword"]),  # the demo-safety switch
-        (" light , sword,zone,baseline,light", ["light", "sword"]),  # unknown/no scorer ignored, no repeats
+        (" light , sword,nonsense,baseline,light", ["light", "sword"]),  # unknown/no scorer ignored, no repeats
         ("", ["tilt-ball", "sword"]),
         ("nothing-real", ["tilt-ball", "sword"]),
     ],

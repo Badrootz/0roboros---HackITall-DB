@@ -23,7 +23,7 @@ Source of truth: `backend/app/models.py` (Python) mirrored by `frontend/src/lib/
 | `motion` | `ax, ay, az` (m/s², incl. gravity), optional `rx, ry, rz` (gyroscope, deg/s) — ~30 Hz, recorded automatically by `createRecorder` in every game; none on desktops. Scored by `app/scoring/env.py` (every game): ≥ 60 events with std(\|a\|) < 0.005 m/s² or \|a\| always = 9.80665 → `motion_static` + `env_flags` (emulator); otherwise only `motion_noise` (std of \|a\|, no score change); no events → neutral | `devicemotion` |
 | `key` | `key, down` | keydown / keyup |
 | `game` | game-specific state the scorer needs, e.g. `ballX, targetX, gust` | the game loop |
-| `frame` | tilt-ball: `bx, by` ball, `ux, uy` cursor/tilt, `tx, ty` ring centre (moves on jumps; absent in pre-12-06 recordings) · sword: `ux` sheath x, `sx` sword x (9 = none) — per animation frame | game loops |
+| `frame` | tilt-ball: `bx, by` ball, `ux, uy` cursor/tilt, `tx, ty` ring centre (moves on jumps; absent in pre-12-06 recordings) · sword: `ux` sheath x, `sx` sword x (9 = none) — per animation frame · zone: `ux, uy` cursor, `bx, by` ball (arena units), `in` 0/1 — one per fixed 60 Hz tick; the zone centre is never sent (the server rebuilds it from the seed) | game loops |
 | `hand` | `x0..x20, y0..y20` (21 hand landmarks, 0..1 of the camera frame) | `lib/hand.ts` |
 | `env` | `webdriver, software_gpu, virtual_camera` (bools) | once at game start |
 
