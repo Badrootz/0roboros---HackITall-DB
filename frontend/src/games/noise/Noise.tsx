@@ -1,44 +1,86 @@
 import { useEffect, useRef, useState } from 'react'
-import { drawPreview, handCursor, palmCenter, startHandTracker, type HandTracker } from '../../lib/hand'
+import { api, type Verdict } from '../../lib/api'
+import {
+  drawPreview,
+  environmentFlags,
+  handCursor,
+  palmCenter,
+  startHandTracker,
+  type HandTracker,
+} from '../../lib/hand'
+import { createRecorder, type RecordingDraft } from '../../lib/telemetry'
+import { Result, SaveRecording } from '../tilt-ball/TiltBall'
+import { makeZoneBot, type ZoneBotKind } from './bots'
+import {
+  BALL_R,
+  CURSOR_REACH,
+  INSIDE_R,
+  INTRO_MS,
+  PLAY_MS,
+  stepBall,
+  TICK_MS,
+  ZONE_R,
+  zoneAt,
+  zonePath,
+  type Ball,
+} from './world'
 
-// "Find the zone" (prototype, demo page only — not in the challenge rotation, not scored by the server yet).
-// A round patch of fine noise slides against the rest; keep the ball (your palm) inside it.
-// Any single frame is the same random dots everywhere, so a model that looks at one screenshot has
-// nothing to go on — only motion shows the zone. The background slides too (opposite way, same speed),
-// so subtracting two frames shows nothing either, and dots live only ~0.3 s.
+// "Find the zone" (kind "zone"). A round patch of fine noise slides against the rest; keep the ball
+// (your palm) inside it. Any single frame is the same random dots everywhere, so a model that looks at
+// one screenshot has nothing to go on — only motion shows the zone. The background slides too (opposite
+// way, same speed), so subtracting two frames shows nothing either, and dots live only ~0.3 s.
 // A dedicated optical-flow attacker can still find it: that's the accepted trade-off for a human-friendly look.
+//
+// The zone's path and the noise's sliding direction come from the challenge seed (world.ts), so the
+// server rebuilds where the zone was. The zone centre is never sent. Game state lives only in this
+// canvas/JS (never in the DOM).
 
-export type NoisePlayer = 'hand' | 'pointer'
-type Phase = 'loading' | 'intro' | 'playing' | 'done' | 'error'
+export type NoisePlayer = 'hand' | 'pointer' | ZoneBotKind
+type Phase = 'loading' | 'intro' | 'playing' | 'scoring' | 'done' | 'error'
 
-// ---- tunables ---------------------------------------------------------------------------------------------
+// ---- look (not part of the game rules) -------------------------------------------------------------
 const GRAIN = Math.max(1, Number(new URLSearchParams(location.search).get('grain')) || 1) // dot size, CSS px
-const PLAY_MS = 12000
-const INTRO_MS = 3000 // zone outlined, fading out (starts once the hand is seen)
-const PASS_RATIO = 0.6
-const ZONE_F = 0.28 // zone radius / arena radius
-const BALL_F = 0.055
-const PATH_SPEED = 1 // zone wander speed (tuned up from 0.45 / 0.6 / 0.85 by playing with the hand; mouse prototype: 0.7)
 // Noise speed: at least one whole dot per frame along the main axis (= 60-85 dots/s, depending on the
 // direction). Slower, some frames would shift nothing and subtracting two of them would show a faint ring
 // at the zone's edge (measured: 9.8% vs 6.4% changed); this way every frame changes ~50% everywhere.
 const LIFETIME_FLIP = 0.06 // share of dots redrawn per tick (~0.3 s average life)
-const SPRING = 60 // a little inertia: critically damped, ~0.1 s lag, no overshoot
-const DAMP = 15.5
-const TICK = 1000 / 60
 const DARK = [28, 30, 44]
 const LIGHT = [92, 116, 196]
-
+const r3 = (v: number) => Math.round(v * 1000) / 1000
+const clamp = (v: number) => Math.max(-1, Math.min(1, v))
 const wrap = (v: number, m: number) => ((v % m) + m) % m
 
-export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?: () => void }) {
+const HINT: Record<NoisePlayer, string> = {
+  hand: 'Follow the outlined patch with your palm — the outline fades, the motion stays.',
+  pointer: 'Follow the outlined patch with the mouse — the outline fades, the motion stays.',
+  bot: 'A perfect bot is playing (knows where the zone is, zero lag).',
+  sneaky: 'A sneaky bot is playing (250 ms fake delay + jitter).',
+}
+
+type Props = {
+  player: NoisePlayer
+  onExit?: () => void
+  /** Same contract as the other games: `session` → verifySession ({ok: true} only), `quiet` → no verdict shown. */
+  session?: string
+  quiet?: boolean
+  onFinished?: () => void
+  onError?: (message: string) => void
+}
+
+export default function Noise({ player, onExit, session, quiet, onFinished, onError }: Props) {
+  const inApp = Boolean(session || quiet)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const previewRef = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<Phase>('loading')
   const [status, setStatus] = useState('')
-  const [result, setResult] = useState<{ pct: number; lag: number } | null>(null)
+  const [verdict, setVerdict] = useState<Verdict | null>(null)
+  const [draft, setDraft] = useState<RecordingDraft | null>(null)
   const [error, setError] = useState('')
   const [run, setRun] = useState(0)
+  const cb = useRef({ onFinished, onError })
+  useEffect(() => {
+    cb.current = { onFinished, onError }
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -54,8 +96,10 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
     canvas.style.width = canvas.style.height = `${size}px`
     const C = size / 2
     const R = size / 2 - 8
+    const PX = (v: number) => C + v * R // arena units → CSS px
 
-    // ---- noise buffers ----
+    // ---- noise buffers: camouflage only, so Math.random is fine here (the seed decides the zone's
+    // path and the sliding direction; which dots are light never matters to the game or the score) ----
     const G = Math.ceil(size / GRAIN)
     const N = G * G
     const off = document.createElement('canvas')
@@ -77,37 +121,37 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
       for (let i = 0; i < n; i++) t[(Math.random() * t.length) | 0] ^= 1
     }
 
-    // ---- game state ----
-    const a = Math.random() * Math.PI * 2
-    const dir = [Math.cos(a), Math.sin(a)]
+    // ---- game state (arena units) ----
     const zoff = [0, 0]
     const boff = [0, 0]
-    const f = () => (0.35 + Math.random() * 0.6) * PATH_SPEED
-    const ph = () => Math.random() * Math.PI * 2
-    const path = [f(), f() * 1.7, f(), f() * 1.7, ph(), ph(), ph(), ph()]
-    const zone = { x: C, y: C }
-    const ball = { x: C, y: C, vx: 0, vy: 0 }
-    const target = { x: C, y: C }
-    let tick = 0
+    let zone: [number, number] = [0, 0]
+    const ball: Ball = { x: 0, y: 0, vx: 0, vy: 0 }
+    const cursor = { x: 0, y: 0 }
     let current: Phase = 'loading'
-    let phaseTick = 0
-    let inside = 0
-    let total = 0
-    const log: number[][] = []
+    let introTick = 0 // ticks since the hand was seen (intro)
+    let playTick = 0 // ticks of the scored part
     let handSeen = false
     let handSmooth: { x: number; y: number } | null = null
+    let rec = createRecorder()
+    const bot = player === 'bot' || player === 'sneaky' ? makeZoneBot(player) : null
+    if (bot) handSeen = true
 
     const go = (p: Phase) => {
       current = p
-      phaseTick = 0
       if (!cancelled) setPhase(p)
+    }
+    function fail(message: string) {
+      if (cancelled) return
+      setError(message)
+      go('error')
+      cb.current.onError?.(message)
     }
 
     if (player === 'pointer') {
       const onMove = (e: PointerEvent) => {
         const r = canvas.getBoundingClientRect()
-        target.x = e.clientX - r.left
-        target.y = e.clientY - r.top
+        cursor.x = clamp((e.clientX - r.left - C) / R)
+        cursor.y = clamp((e.clientY - r.top - C) / R)
         handSeen = true
       }
       window.addEventListener('pointermove', onMove)
@@ -116,75 +160,160 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
 
     function readHand(now: number) {
       if (!tracker) return
-      const { hand } = tracker.poll(now)
+      const { hand, fresh } = tracker.poll(now)
       if (previewRef.current) drawPreview(previewRef.current, tracker.video, hand)
       if (!hand) {
         handSeen = false
         return
       }
       const p = palmCenter(hand)
-      handSmooth = handSmooth ? { x: handSmooth.x + 0.5 * (p.x - handSmooth.x), y: handSmooth.y + 0.5 * (p.y - handSmooth.y) } : p
+      handSmooth = handSmooth
+        ? {
+            x: handSmooth.x + 0.5 * (p.x - handSmooth.x),
+            y: handSmooth.y + 0.5 * (p.y - handSmooth.y),
+          }
+        : p
       const { ux, uy } = handCursor(handSmooth)
-      target.x = C + ux * R * 0.92
-      target.y = C + uy * R * 0.92
+      cursor.x = ux * CURSOR_REACH
+      cursor.y = uy * CURSOR_REACH
       handSeen = true
+      if (current === 'playing' && fresh) {
+        const data: Record<string, number> = {}
+        hand.forEach((q, i) => {
+          data[`x${i}`] = Math.round(q.x * 1e4) / 1e4
+          data[`y${i}`] = Math.round(q.y * 1e4) / 1e4
+        })
+        rec.record('hand', data)
+      }
     }
 
-    function step() {
-      tick++
-      phaseTick++
-      const v = 1 / Math.max(Math.abs(dir[0]), Math.abs(dir[1])) // dots per tick (see above)
-      zoff[0] += dir[0] * v
-      zoff[1] += dir[1] * v
-      boff[0] -= dir[0] * v
-      boff[1] -= dir[1] * v
-      flip(bgTex)
-      flip(fgTex)
-
-      const t = tick / 60
-      const A = R - ZONE_F * R - 6
-      let x = A * (0.6 * Math.sin(path[0] * t + path[4]) + 0.4 * Math.sin(path[1] * t + path[5]))
-      let y = A * (0.6 * Math.sin(path[2] * t + path[6]) + 0.4 * Math.sin(path[3] * t + path[7]))
-      const d = Math.hypot(x, y)
-      if (d > A) {
-        x *= A / d
-        y *= A / d
-      }
-      zone.x = C + x
-      zone.y = C + y
-
-      const dt = 1 / 60
-      ball.vx += (SPRING * (target.x - ball.x) - DAMP * ball.vx) * dt
-      ball.vy += (SPRING * (target.y - ball.y) - DAMP * ball.vy) * dt
-      ball.x += ball.vx * dt
-      ball.y += ball.vy * dt
-      const br = Math.hypot(ball.x - C, ball.y - C)
-      const bmax = R - BALL_F * R
-      if (br > bmax) {
-        ball.x = C + ((ball.x - C) * bmax) / br
-        ball.y = C + ((ball.y - C) * bmax) / br
-      }
-
-      if (current === 'intro') {
-        if (!handSeen) phaseTick = 0 // the intro waits for the hand
-        if (phaseTick * TICK >= INTRO_MS) go('playing')
-      } else if (current === 'playing') {
-        if (Math.hypot(ball.x - zone.x, ball.y - zone.y) < ZONE_F * R - BALL_F * R * 0.5) inside++
-        total++
-        log.push([zone.x, zone.y, target.x, target.y])
-        if (phaseTick * TICK >= PLAY_MS) {
-          tracker?.stop()
-          setResult({ pct: Math.round((100 * inside) / Math.max(1, total)), lag: lagMs(log) })
-          go('done')
+    // ---- start ----
+    ;(async () => {
+      try {
+        if (player === 'hand') {
+          tracker = await startHandTracker((s) => !cancelled && setStatus(s))
+          if (cancelled) return tracker.stop()
+          cleanups.push(() => tracker?.stop())
         }
+        const challenge = await api.newChallenge('zone', session)
+        if (cancelled) return
+        const path = zonePath(challenge.seed)
+        const dir = path.dir
+        zone = zoneAt(path, -INTRO_MS)
+        go('intro')
+
+        function finish() {
+          go('scoring')
+          tracker?.stop()
+          const events = rec.events()
+          const done = () => {
+            if (cancelled) return
+            go('done')
+            cb.current.onFinished?.()
+          }
+          if (session) {
+            // app flow: the answer is only {ok: true} — nothing to show, nothing to learn
+            api
+              .verifySession(challenge.id, events, session)
+              .then(done)
+              .catch((e) => fail(String(e)))
+          } else {
+            api
+              .verify(challenge.id, events)
+              .then((v) => {
+                if (cancelled) return
+                if (!quiet) {
+                  setVerdict(v)
+                  // demo page only (never in the app flow): keep the raw game for "Save recording"
+                  setDraft({
+                    kind: 'zone',
+                    seed: challenge.seed,
+                    challenge_id: challenge.id,
+                    player,
+                    verdict: v.verdict,
+                    human_score: v.human_score,
+                    signals: v.signals,
+                    events,
+                  })
+                }
+                done()
+              })
+              .catch((e) => fail(String(e)))
+          }
+        }
+
+        function step() {
+          const v = 1 / Math.max(Math.abs(dir[0]), Math.abs(dir[1])) // dots per tick (see above)
+          zoff[0] += dir[0] * v
+          zoff[1] += dir[1] * v
+          boff[0] -= dir[0] * v
+          boff[1] -= dir[1] * v
+          flip(bgTex)
+          flip(fgTex)
+
+          let t: number // zone time, ms (negative during the intro)
+          if (current === 'intro') {
+            introTick = handSeen ? introTick + 1 : 0 // the intro waits for the hand
+            t = introTick * TICK_MS - INTRO_MS
+            if (t >= 0) {
+              go('playing')
+              rec = createRecorder()
+              if (tracker) rec.record('env', environmentFlags(tracker.cameraLabel), 0)
+              playTick = 0
+            }
+          }
+          if (current === 'playing') {
+            playTick++
+            t = playTick * TICK_MS
+          } else {
+            t = introTick * TICK_MS - INTRO_MS
+          }
+          zone = zoneAt(path, t)
+          if (bot) [cursor.x, cursor.y] = bot(path, t, TICK_MS / 1000)
+          stepBall(ball, cursor.x, cursor.y)
+
+          if (current === 'playing') {
+            const inside = Math.hypot(ball.x - zone[0], ball.y - zone[1]) < INSIDE_R
+            rec.record(
+              'frame',
+              {
+                ux: r3(cursor.x),
+                uy: r3(cursor.y),
+                bx: r3(ball.x),
+                by: r3(ball.y),
+                in: inside ? 1 : 0,
+              },
+              t,
+            )
+            if (t >= PLAY_MS) finish()
+          }
+        }
+
+        let last = performance.now()
+        let acc = 0
+        const frame = (now: number) => {
+          if (cancelled) return
+          readHand(now)
+          acc += Math.min(250, now - last)
+          last = now
+          while (acc >= TICK_MS && (current === 'intro' || current === 'playing')) {
+            step()
+            acc -= TICK_MS
+          }
+          render()
+          if (current === 'intro' || current === 'playing') raf = requestAnimationFrame(frame)
+        }
+        raf = requestAnimationFrame(frame)
+      } catch (e) {
+        fail(String((e as Error)?.message ?? e))
       }
-    }
+    })()
 
     function render() {
-      const zr = (ZONE_F * R) / GRAIN
+      const zr = (ZONE_R * R) / GRAIN
       const R2 = zr * zr
-      const cx = zone.x / GRAIN
-      const cy = zone.y / GRAIN
+      const cx = PX(zone[0]) / GRAIN
+      const cy = PX(zone[1]) / GRAIN
       const zx = Math.floor(zoff[0])
       const zy = Math.floor(zoff[1])
       const bx = Math.floor(boff[0])
@@ -196,7 +325,8 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
         const rowB = wrap(y - by, G) * G
         for (let x = 0; x < G; x++, i++) {
           const dx = x - cx
-          const on = dx * dx + dy * dy < R2 ? fgTex[rowF + wrap(x - zx, G)] : bgTex[rowB + wrap(x - bx, G)]
+          const on =
+            dx * dx + dy * dy < R2 ? fgTex[rowF + wrap(x - zx, G)] : bgTex[rowB + wrap(x - bx, G)]
           px[i] = on ? cLight : cDark
         }
       }
@@ -217,21 +347,22 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
       ctx.fillRect(0, 0, size, size)
       // zone outline: fades during the intro, back in green at the end
       let o = 0
-      if (current === 'intro') o = Math.max(0, 1 - (phaseTick * TICK) / (INTRO_MS * 0.85))
-      if (current === 'done') o = 1
+      if (current === 'intro') o = Math.max(0, 1 - (introTick * TICK_MS) / (INTRO_MS * 0.85))
+      if (current === 'scoring' || current === 'done') o = 1
       if (o > 0) {
         ctx.beginPath()
-        ctx.arc(zone.x, zone.y, ZONE_F * R, 0, Math.PI * 2)
+        ctx.arc(PX(zone[0]), PX(zone[1]), ZONE_R * R, 0, Math.PI * 2)
         ctx.setLineDash([6, 6])
         ctx.lineWidth = 2.5
-        ctx.strokeStyle = current === 'done' ? 'rgba(52,199,89,0.95)' : `rgba(255,255,255,${o * 0.9})`
+        ctx.strokeStyle =
+          current === 'intro' ? `rgba(255,255,255,${o * 0.9})` : 'rgba(52,199,89,0.95)'
         ctx.stroke()
         ctx.setLineDash([])
       }
       ctx.restore()
 
-      if (current === 'playing' || current === 'done') {
-        const p = current === 'done' ? 1 : (phaseTick * TICK) / PLAY_MS
+      if (current !== 'intro') {
+        const p = current === 'playing' ? (playTick * TICK_MS) / PLAY_MS : 1
         ctx.beginPath()
         ctx.arc(C, C, R + 4, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2)
         ctx.strokeStyle = '#0a84ff'
@@ -243,7 +374,7 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
         ctx.shadowColor = 'rgba(255,255,255,0.45)'
         ctx.shadowBlur = 12
         ctx.beginPath()
-        ctx.arc(ball.x, ball.y, BALL_F * R, 0, Math.PI * 2)
+        ctx.arc(PX(ball.x), PX(ball.y), BALL_R * R, 0, Math.PI * 2)
         ctx.fillStyle = '#f5f5f7'
         ctx.fill()
         ctx.restore()
@@ -257,46 +388,20 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
       }
     }
 
-    // ---- start ----
-    ;(async () => {
-      try {
-        if (player === 'hand') {
-          tracker = await startHandTracker((s) => !cancelled && setStatus(s))
-          if (cancelled) return tracker.stop()
-          cleanups.push(() => tracker?.stop())
-        }
-        go('intro')
-        let last = performance.now()
-        let acc = 0
-        const frame = (now: number) => {
-          if (cancelled) return
-          readHand(now)
-          acc += Math.min(250, now - last)
-          last = now
-          while (acc >= TICK) {
-            step()
-            acc -= TICK
-          }
-          render()
-          if (current !== 'done') raf = requestAnimationFrame(frame)
-        }
-        raf = requestAnimationFrame(frame)
-      } catch (e) {
-        if (!cancelled) {
-          setError(String((e as Error)?.message ?? e))
-          setPhase('error')
-        }
-      }
-    })()
-
     return () => {
       cancelled = true
       cancelAnimationFrame(raf)
       cleanups.forEach((fn) => fn())
     }
-  }, [player, run])
+  }, [player, run, session, quiet])
 
-  const pass = result ? result.pct >= PASS_RATIO * 100 : false
+  function again() {
+    setVerdict(null)
+    setDraft(null)
+    setPhase('loading')
+    setRun((r) => r + 1)
+  }
+
   return (
     <div className="flex w-full max-w-md flex-col items-center gap-5">
       <canvas ref={canvasRef} className="touch-none" />
@@ -316,32 +421,22 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
               ? `Error: ${error}`
               : phase === 'loading'
                 ? status || 'Starting…'
-                : phase === 'intro'
-                  ? 'Follow the outlined patch with your palm — the outline fades, the motion stays.'
-                  : 'Keep the ball in the sliding patch.'}
+                : phase === 'scoring'
+                  ? 'Scoring…'
+                  : phase === 'playing'
+                    ? 'Keep the ball in the sliding patch.'
+                    : HINT[player]}
           </p>
         </div>
       )}
 
-      {result && (
-        <p className="text-center text-sm">
-          <span className={`font-semibold ${pass ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-            {pass ? '✓ Passed' : '✗ Not quite'}
-          </span>{' '}
-          — {result.pct}% of the time in the zone (need {PASS_RATIO * 100}%) · reaction ≈ {result.lag} ms
-          <br />
-          <span className="text-xs opacity-60">Prototype: scored on this page only. Green = where the zone really is.</span>
-        </p>
-      )}
+      {verdict && <Result verdict={verdict} />}
+      {draft && <SaveRecording draft={draft} />}
 
-      {(phase === 'done' || phase === 'error') && (
+      {!inApp && (phase === 'done' || phase === 'error') && (
         <div className="flex gap-3">
           <button
-            onClick={() => {
-              setResult(null)
-              setPhase('loading')
-              setRun((r) => r + 1)
-            }}
+            onClick={again}
             className="rounded-full bg-black px-5 py-2.5 text-sm font-medium text-white active:scale-95 dark:bg-white dark:text-black"
           >
             Again
@@ -356,20 +451,4 @@ export default function Noise({ player, onExit }: { player: NoisePlayer; onExit?
       )}
     </div>
   )
-}
-
-/** How far the hand trails the zone, in ms (cross-correlation of velocities; humans ~100-300 ms). */
-function lagMs(log: number[][]) {
-  const v = (i: number, j: number) => log[i][j] - log[i - 3][j]
-  let best = 0
-  let bestC = -Infinity
-  for (let L = 0; L <= 45; L++) {
-    let c = 0
-    for (let i = 3; i + L < log.length; i++) c += v(i, 0) * v(i + L, 2) + v(i, 1) * v(i + L, 3)
-    if (c > bestC) {
-      bestC = c
-      best = L
-    }
-  }
-  return Math.round(best * TICK)
 }
